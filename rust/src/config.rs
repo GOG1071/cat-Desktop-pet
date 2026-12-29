@@ -11,18 +11,18 @@ pub struct CoatInfo {
 }
 
 pub const COATS: &[CoatInfo] = &[
-    CoatInfo { key: "kitsune", label: "Hồ Ly Song Đuôi (3D Mới)" },
-    CoatInfo { key: "mochi", label: "Mochi Tai Cụp (3D Mới)" },
-    CoatInfo { key: "calico", label: "Tam Thể Đuôi Cụt (3D Mới)" },
-    CoatInfo { key: "ragdoll", label: "Ragdoll Bờm Bông (3D Mới)" },
-    CoatInfo { key: "shorthair", label: "Anh Lông Ngắn Béo (3D Mới)" },
-    CoatInfo { key: "galaxy", label: "Đêm Sao Tai Dài (3D Mới)" },
-    CoatInfo { key: "black", label: "Mèo Đen (Gốc)" },
-    CoatInfo { key: "orange", label: "Mèo Cam Vằn (Gốc)" },
-    CoatInfo { key: "white", label: "Mèo Trắng Tuyết (Gốc)" },
-    CoatInfo { key: "grey", label: "Mèo Xám Khói (Gốc)" },
-    CoatInfo { key: "cream", label: "Mèo Kem Sữa (Gốc)" },
-    CoatInfo { key: "tuxedo", label: "Quý Tộc Tuxedo (Gốc)" },
+    CoatInfo { key: "kitsune", label: "Twin-Tail Kitsune (3D)" },
+    CoatInfo { key: "mochi", label: "Scottish Fold Mochi (3D)" },
+    CoatInfo { key: "calico", label: "Bobtail Calico (3D)" },
+    CoatInfo { key: "ragdoll", label: "Fluffy Ragdoll (3D)" },
+    CoatInfo { key: "shorthair", label: "Chubby Shorthair (3D)" },
+    CoatInfo { key: "galaxy", label: "Starlight Galaxy (3D)" },
+    CoatInfo { key: "black", label: "Black (Classic)" },
+    CoatInfo { key: "orange", label: "Orange Tabby (Classic)" },
+    CoatInfo { key: "white", label: "Snow White (Classic)" },
+    CoatInfo { key: "grey", label: "Smoke Grey (Classic)" },
+    CoatInfo { key: "cream", label: "Cream (Classic)" },
+    CoatInfo { key: "tuxedo", label: "Tuxedo (Classic)" },
 ];
 
 pub const MODES: &[&str] = &["follow", "roam", "sleep"];
@@ -132,6 +132,16 @@ pub fn resolve_data_dir() -> PathBuf {
             .join("Library")
             .join("Application Support")
             .join("CatCursorPet");
+        let _ = fs::create_dir_all(&dir);
+        return dir;
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let base = std::env::var("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".local/share"));
+        let dir = base.join("CatCursorPet");
         let _ = fs::create_dir_all(&dir);
         return dir;
     }
@@ -319,4 +329,39 @@ pub fn set_autostart_enabled(enable: bool) -> bool {
         exe.display()
     );
     fs::write(&plist_path, plist).is_ok()
+}
+
+// ========================================================================= Linux XDG Auto-Start
+#[cfg(target_os = "linux")]
+fn autostart_desktop_path() -> PathBuf {
+    let base = std::env::var("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".config"));
+    base.join("autostart").join("cat-cursor-pet.desktop")
+}
+
+#[cfg(target_os = "linux")]
+pub fn get_autostart_enabled() -> bool {
+    autostart_desktop_path().exists()
+}
+
+#[cfg(target_os = "linux")]
+pub fn set_autostart_enabled(enable: bool) -> bool {
+    let path = autostart_desktop_path();
+    if !enable {
+        let _ = fs::remove_file(&path);
+        return true;
+    }
+    let exe = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(_) => return false,
+    };
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let entry = format!(
+        "[Desktop Entry]\nType=Application\nName=Cat Cursor Pet\nExec=\"{}\"\nX-GNOME-Autostart-enabled=true\n",
+        exe.display()
+    );
+    fs::write(&path, entry).is_ok()
 }

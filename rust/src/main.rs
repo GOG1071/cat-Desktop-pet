@@ -21,6 +21,8 @@ use tao::window::{Window, WindowBuilder, WindowId};
 
 #[cfg(target_os = "windows")]
 use tao::platform::windows::WindowBuilderExtWindows;
+#[cfg(target_os = "linux")]
+use tao::platform::unix::WindowBuilderExtUnix;
 
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -64,13 +66,13 @@ struct MenuIds {
 
 fn build_tray_menu(settings: &Settings) -> (Menu, MenuIds) {
     let status_text = if !settings.visible {
-        "○  Bé mèo đang ẩn"
+        "○  Cat is hidden"
     } else if settings.mode == "roam" {
-        "●  Bé mèo đang tự đi dạo"
+        "●  Cat is roaming"
     } else if settings.mode == "sleep" {
-        "●  Bé mèo đang ngủ Zzz"
+        "●  Cat is sleeping Zzz"
     } else {
-        "●  Bé mèo đang thức"
+        "●  Cat is awake"
     };
     let mod_key = if settings.hotkey_modifier == "ctrl_alt" {
         "Ctrl+Alt+9"
@@ -78,19 +80,19 @@ fn build_tray_menu(settings: &Settings) -> (Menu, MenuIds) {
         "Ctrl+9"
     };
     let vis_label = if settings.visible {
-        format!("Ẩn bé mèo ({})", mod_key)
+        format!("Hide cat ({})", mod_key)
     } else {
-        format!("Hiện bé mèo ({})", mod_key)
+        format!("Show cat ({})", mod_key)
     };
 
     let m_status = MenuItem::new(status_text, false, None);
-    let m_panel = MenuItem::new("Mở bảng điều khiển nhanh (1–9)", true, None);
-    let m_yarn = MenuItem::new("Ném cuộn len mới", true, None);
-    let m_coat = MenuItem::new("Đổi màu lông mèo", true, None);
-    let m_mode = MenuItem::new("Đổi chế độ (Theo chuột / Tự đi / Ngủ)", true, None);
+    let m_panel = MenuItem::new("Open quick panel (1–9)", true, None);
+    let m_yarn = MenuItem::new("Toss a new yarn ball", true, None);
+    let m_coat = MenuItem::new("Change coat", true, None);
+    let m_mode = MenuItem::new("Change mode (Follow / Roam / Sleep)", true, None);
     let m_vis = MenuItem::new(&vis_label, true, None);
-    let m_extra = MenuItem::new("Thả thêm 1 bé mèo (+1 Pet)", true, None);
-    let m_quit = MenuItem::new("Tắt hẳn Cat Cursor Pet", true, None);
+    let m_extra = MenuItem::new("Add another cat (+1 Pet)", true, None);
+    let m_quit = MenuItem::new("Quit Cat Cursor Pet", true, None);
 
     let ids = MenuIds {
         open_panel: m_panel.id().clone(),
@@ -177,6 +179,26 @@ fn create_protocol_handler(
     }
 }
 
+// Linux: evaluate_script compiles a new script per call and WebKit keeps every one (~3.5 KB each,
+// measured), which leaked hundreds of MB a day at one message per mouse move. Calling one fixed
+// function body with the message as an argument does not.
+#[cfg(target_os = "linux")]
+fn eval_fast(wv: &WebView, s: &str) {
+    use webkit2gtk::WebViewExt;
+    use wry::WebViewExtUnix;
+    let args = gtk::glib::VariantDict::new(None);
+    args.insert("s", s);
+    wv.webview().call_async_javascript_function(
+        "window.__petFast && window.__petFast(s)",
+        Some(&args.end()),
+        None,
+        None,
+        None::<&gtk::gio::Cancellable>,
+        |_| (),
+    );
+}
+
+#[cfg(not(target_os = "linux"))]
 fn eval_fast(wv: &WebView, s: &str) {
     if let Ok(js_str) = serde_json::to_string(s) {
         let _ = wv.evaluate_script(&format!("window.__petFast&&window.__petFast({})", js_str));
@@ -213,8 +235,35 @@ fn push_panel_state(wv: &WebView, settings: &Settings) {
     }
 }
 
+/// wry needs the GTK container on Linux (`build` only supports X11 there); a plain window elsewhere.
+fn build_webview<'a>(builder: WebViewBuilder<'a>, win: &'a Window) -> wry::Result<WebView> {
+    #[cfg(target_os = "linux")]
+    {
+        use tao::platform::unix::WindowExtUnix;
+        use wry::WebViewBuilderExtUnix;
+        return builder.build_gtk(win.default_vbox().expect("tao window has no GTK vbox"));
+    }
+    #[cfg(not(target_os = "linux"))]
+    builder.build(win)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+
+    // Linux: `CatCursorPet --action N` drives the running cat (bind it to keys in your compositor).
+    #[cfg(target_os = "linux")]
+    if let Some(i) = args.iter().position(|a| a == "--action") {
+        let digit = args.get(i + 1).and_then(|d| d.parse::<u8>().ok()).filter(|d| *d <= 9);
+        let Some(digit) = digit else {
+            eprintln!("usage: CatCursorPet --action <0-9>   (0 = quit, 1-9 = Ctrl+1..9 actions)");
+            std::process::exit(2);
+        };
+        if !input_hook::send_action(digit) {
+            eprintln!("CatCursorPet is not running");
+            std::process::exit(1);
+        }
+        return;
+    }
     let allow_multi = args.iter().any(|a| a == "--multi");
     let show_panel_on_start = args.iter().any(|a| a == "--show-panel");
 
@@ -238,6 +287,8 @@ fn main() {
         settings.mode = "roam".to_string();
     }
 
+    #[cfg(target_os = "linux")]
+    platform::set_follow_cursor_display(settings.mode == "follow");
     let mut current_bounds = platform::compute_target_bounds(settings.monitor_index);
     log_line(
         &log_path,
@@ -278,7 +329,7 @@ fn main() {
         .with_always_on_top(true)
         .with_resizable(false)
         .with_visible(false);
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
         ov_builder = ov_builder.with_skip_taskbar(true);
     }
@@ -287,6 +338,8 @@ fn main() {
         .expect("Failed to create overlay window");
 
     platform::set_window_rect(&overlay_win, current_bounds);
+    // Linux: apply_overlay_styles sets the input region itself (tao's async request would override it).
+    #[cfg(not(target_os = "linux"))]
     let _ = overlay_win.set_ignore_cursor_events(true);
     platform::apply_overlay_styles(&overlay_win);
     let overlay_win_id: WindowId = overlay_win.id();
@@ -299,13 +352,13 @@ fn main() {
 
     // 2. QuickPanel popover window
     let mut pn_builder = WindowBuilder::new()
-        .with_title("Cat Cursor Pet — Điều khiển nhanh")
+        .with_title("Cat Cursor Pet — Quick Panel")
         .with_transparent(true)
         .with_decorations(false)
         .with_always_on_top(true)
         .with_resizable(false)
         .with_visible(false);
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
         pn_builder = pn_builder.with_skip_taskbar(true);
     }
@@ -325,36 +378,34 @@ fn main() {
     log_line(&log_path, "Building overlay WebView...");
     let proxy_pet = proxy.clone();
     let overlay_url = format!("{}/index.html", platform::BASE_URL);
-    let overlay_wv = WebViewBuilder::with_web_context(&mut web_ctx_pet)
+    let overlay_b = WebViewBuilder::with_web_context(&mut web_ctx_pet)
         .with_transparent(true)
         .with_background_color((0, 0, 0, 0))
         .with_custom_protocol("pet".into(), create_protocol_handler())
         .with_ipc_handler(move |req| {
             let _ = proxy_pet.send_event(UserEvent::PetIpc(req.body().clone()));
         })
-        .with_url(&overlay_url)
-        .build(&overlay_win)
-        .expect("Failed to create overlay WebView");
+        .with_url(&overlay_url);
+    let overlay_wv = build_webview(overlay_b, &overlay_win).expect("Failed to create overlay WebView");
     log_line(&log_path, "Overlay WebView built OK. Building panel WebView...");
 
     let proxy_panel = proxy.clone();
     let panel_url = format!("{}/panel.html", platform::BASE_URL);
-    let panel_wv = WebViewBuilder::with_web_context(&mut web_ctx_panel)
+    let panel_b = WebViewBuilder::with_web_context(&mut web_ctx_panel)
         .with_transparent(true)
         .with_background_color((0, 0, 0, 0))
         .with_custom_protocol("pet".into(), create_protocol_handler())
         .with_ipc_handler(move |req| {
             let _ = proxy_panel.send_event(UserEvent::PanelIpc(req.body().clone()));
         })
-        .with_url(&panel_url)
-        .build(&panel_win)
-        .expect("Failed to create QuickPanel WebView");
+        .with_url(&panel_url);
+    let panel_wv = build_webview(panel_b, &panel_win).expect("Failed to create QuickPanel WebView");
     log_line(&log_path, "Panel WebView built OK.");
 
     // 3. System Tray / macOS Menu Bar Icon
     let (menu, mut menu_ids) = build_tray_menu(&settings);
     let tray: Option<TrayIcon> = TrayIconBuilder::new()
-        .with_tooltip("Cat Cursor Pet (Rust) — Nhấp mở bảng điều khiển")
+        .with_tooltip("Cat Cursor Pet (Rust) — Click to open the panel")
         .with_icon(load_tray_icon(&settings.coat))
         .with_menu(Box::new(menu))
         .build()
@@ -387,6 +438,7 @@ fn main() {
     let apply_bounds = |overlay_win: &Window, overlay_wv: &WebView, settings: &Settings, target_bounds: &mut RectPx, current_bounds: &mut RectPx, pet_ready: bool, log_path: &PathBuf| {
         let target = platform::compute_target_bounds(settings.monitor_index);
         platform::set_window_rect(overlay_win, target);
+        #[cfg(not(target_os = "linux"))]
         let _ = overlay_win.set_ignore_cursor_events(true);
         platform::apply_overlay_styles(overlay_win);
         *target_bounds = target;
@@ -412,6 +464,8 @@ fn main() {
                            pet_ready: bool| {
             let prev_coat = settings.coat.clone();
             settings.apply_patch(patch);
+            #[cfg(target_os = "linux")]
+            platform::set_follow_cursor_display(settings.mode == "follow");
             config::save_settings(&data_dir, settings, allow_multi);
 
             if !settings.visible || !settings.yarn_enabled {
@@ -455,22 +509,22 @@ fn main() {
                 6 => {
                     let idx = COATS.iter().position(|c| c.key == settings.coat).unwrap_or(0);
                     let next = &COATS[(idx + 1) % COATS.len()];
-                    apply_patch(&json!({ "coat": next.key }), Some(format!("Đã đổi sang {}", next.label)), settings, tray, menu_ids, overlay_wv, panel_wv, pet_ready);
+                    apply_patch(&json!({ "coat": next.key }), Some(format!("Switched to {}", next.label)), settings, tray, menu_ids, overlay_wv, panel_wv, pet_ready);
                 }
                 7 => {
                     let idx = MODES.iter().position(|&m| m == settings.mode).unwrap_or(0);
                     let next_mode = MODES[(idx + 1) % MODES.len()];
                     let msg = match next_mode {
-                        "roam" => "Chế độ: Tự do đi dạo",
-                        "sleep" => "Chế độ: Ngủ ngoan Zzz",
-                        _ => "Chế độ: Chạy theo chuột",
+                        "roam" => "Mode: Free roam",
+                        "sleep" => "Mode: Sleep Zzz",
+                        _ => "Mode: Follow cursor",
                     };
                     apply_patch(&json!({ "mode": next_mode }), Some(msg.to_string()), settings, tray, menu_ids, overlay_wv, panel_wv, pet_ready);
                 }
                 8 => { if pet_ready { eval_action(overlay_wv, "loading", None); } }
                 9 => {
                     let next_vis = !settings.visible;
-                    let msg = if next_vis { Some("Bé mèo quay lại rồi!".to_string()) } else { None };
+                    let msg = if next_vis { Some("The cat is back!".to_string()) } else { None };
                     apply_patch(&json!({ "visible": next_vis }), msg, settings, tray, menu_ids, overlay_wv, panel_wv, pet_ready);
                 }
                 _ => {}
@@ -483,7 +537,12 @@ fn main() {
                 event: WindowEvent::Focused(false),
                 ..
             } if window_id == panel_win_id => {
-                if panel_opened_at.elapsed().as_millis() > 400 {
+                // Linux: a <select> opens a GTK popup menu that takes focus; that is not "clicked away".
+                #[cfg(target_os = "linux")]
+                let popup_open = platform::popup_menu_open();
+                #[cfg(not(target_os = "linux"))]
+                let popup_open = false;
+                if !popup_open && panel_opened_at.elapsed().as_millis() > 400 {
                     panel_win.set_visible(false);
                 }
             }
@@ -536,11 +595,14 @@ fn main() {
                             apply_bounds(&overlay_win, &overlay_wv, &settings, &mut target_bounds, &mut current_bounds, pet_ready, &log_path);
                         }
                     }
-                    // macOS: one NSWindow can't span displays, so hop the playground to whichever
-                    // display the cursor enters (only in "All monitors" mode).
-                    #[cfg(target_os = "macos")]
+                    // macOS (and Linux/Wayland layer surfaces): one window can't span displays, so hop
+                    // the playground to whichever display the cursor enters (only in "All monitors" mode).
+                    // On X11 the overlay spans every monitor, so the cursor is always inside it.
+                    #[cfg(any(target_os = "macos", target_os = "linux"))]
                     {
-                        if pet_ready && settings.monitor_index == 0 && !target_bounds.contains(x, y) {
+                        // Linux: only a cat that follows the cursor hops (a roaming one would teleport).
+                        let hop_ok = cfg!(target_os = "macos") || settings.mode == "follow";
+                        if hop_ok && pet_ready && settings.monitor_index == 0 && !target_bounds.contains(x, y) {
                             reapply_budget = 3;
                             apply_bounds(&overlay_win, &overlay_wv, &settings, &mut target_bounds, &mut current_bounds, pet_ready, &log_path);
                         }
@@ -612,7 +674,7 @@ fn main() {
                             reapply_budget = 3;
                             apply_bounds(&overlay_win, &overlay_wv, &settings, &mut target_bounds, &mut current_bounds, true, &log_path);
                             let mod_txt = if settings.hotkey_modifier == "ctrl_alt" { "Ctrl+Alt" } else { "Ctrl" };
-                            let toast = format!("Meow! (Rust Native) Dùng {}+1..9 hoặc bấm icon mèo", mod_txt);
+                            let toast = format!("Meow! (Rust Native) Use {}+1..9 or click the cat icon", mod_txt);
                             eval_config(&overlay_wv, &settings, Some(&toast), false);
                             if let Some((cx, cy)) = platform::get_cursor_pos() {
                                 eval_fast(&overlay_wv, &format!("m:{},{}", cx, cy));
@@ -630,6 +692,8 @@ fn main() {
                             let r = v.get("r").and_then(|x| x.as_f64()).unwrap_or(0.0);
                             if !settings.visible || !settings.yarn_enabled || r <= 0.0 {
                                 input_hook::set_yarn_hitbox(0, 0, 0);
+                                #[cfg(target_os = "linux")]
+                                platform::set_yarn_input_shape(&overlay_win, None);
                             } else {
                                 let lx = v.get("x").and_then(|x| x.as_f64()).unwrap_or(0.0);
                                 let ly = v.get("y").and_then(|x| x.as_f64()).unwrap_or(0.0);
@@ -641,6 +705,8 @@ fn main() {
                                 let py = current_bounds.y + (ly * sy).round() as i32;
                                 let pr = (r * sx.max(sy)).round().max(12.0) as i32;
                                 input_hook::set_yarn_hitbox(px, py, pr);
+                                #[cfg(target_os = "linux")]
+                                platform::set_yarn_input_shape(&overlay_win, Some((lx.round() as i32, ly.round() as i32, r.max(12.0).round() as i32)));
                             }
                         }
                         _ => {}
@@ -668,16 +734,16 @@ fn main() {
                                 let mut toast: Option<String> = None;
                                 if let Some(c) = patch.get("coat").and_then(|x| x.as_str()) {
                                     if let Some(found) = COATS.iter().find(|k| k.key == c) {
-                                        toast = Some(format!("Đã đổi sang {}", found.label));
+                                        toast = Some(format!("Switched to {}", found.label));
                                     }
                                 } else if let Some(m) = patch.get("mode").and_then(|x| x.as_str()) {
                                     toast = Some(match m {
-                                        "roam" => "Chế độ: Tự do đi dạo".to_string(),
-                                        "sleep" => "Chế độ: Ngủ ngoan Zzz".to_string(),
-                                        _ => "Chế độ: Chạy theo chuột".to_string(),
+                                        "roam" => "Mode: Free roam".to_string(),
+                                        "sleep" => "Mode: Sleep Zzz".to_string(),
+                                        _ => "Mode: Follow cursor".to_string(),
                                     });
                                 } else if let Some(sc) = patch.get("scale").and_then(|x| x.as_f64()) {
-                                    toast = Some(format!("Kích thước: {}%", (sc * 100.0).round()));
+                                    toast = Some(format!("Size: {}%", (sc * 100.0).round()));
                                 }
                                 apply_patch(patch, toast, &mut settings, &tray, &mut menu_ids, &overlay_wv, &panel_wv, pet_ready);
                             }
@@ -689,9 +755,9 @@ fn main() {
                                 reapply_budget = 3;
                                 apply_bounds(&overlay_win, &overlay_wv, &settings, &mut target_bounds, &mut current_bounds, pet_ready, &log_path);
                                 let msg = if idx == 0 {
-                                    "Hiển thị trên tất cả màn hình".to_string()
+                                    "Showing on all monitors".to_string()
                                 } else {
-                                    format!("Chuyển sang Màn hình {}", idx)
+                                    format!("Moved to monitor {}", idx)
                                 };
                                 if pet_ready { eval_config(&overlay_wv, &settings, Some(&msg), false); }
                                 push_panel_state(&panel_wv, &settings);
@@ -702,7 +768,7 @@ fn main() {
                                 config::set_autostart_enabled(en);
                                 if pet_ready {
                                     eval_action(&overlay_wv, "toast", Some(json!({
-                                        "text": if en { "Đã bật khởi động cùng máy" } else { "Đã tắt khởi động cùng máy" }
+                                        "text": if en { "Launch at startup enabled" } else { "Launch at startup disabled" }
                                     })));
                                 }
                                 push_panel_state(&panel_wv, &settings);

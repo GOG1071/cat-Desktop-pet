@@ -75,6 +75,29 @@ const PANEL_SHIM_TAG: &str = r#"<script>
 })();
 </script>"#;
 
+/// Linux: the overlay's input region is the yarn ball, so the page receives REAL pointer events there
+/// (instead of a swallowing OS hook). Forward them in the same "d:/u:/m:/w:" format the host uses,
+/// with flag 2 = direct hit on the yarn. Coordinates are made global with the last "b:" bounds.
+#[cfg(target_os = "linux")]
+const LINUX_INPUT_SHIM_TAG: &str = r#"<script>
+(function() {
+  let bx = 0, by = 0, held = 0;
+  const fast = window.__petFast;
+
+  window.__petFast = (s) => {
+    if (s.charCodeAt(0) === 98) { const p = s.slice(2).split(','); bx = +p[0] || 0; by = +p[1] || 0; }
+    fast(s);
+  };
+  const btn = (e) => (e.button === 2 ? 1 : e.button === 1 ? 2 : 0);
+  const gx = (e) => Math.round(e.clientX + bx), gy = (e) => Math.round(e.clientY + by);
+  window.addEventListener('mousedown', (e) => { held++; fast('d:' + btn(e) + ',' + gx(e) + ',' + gy(e) + ',2'); e.preventDefault(); }, true);
+  window.addEventListener('mouseup', (e) => { held = Math.max(0, held - 1); fast('u:' + btn(e) + ',' + gx(e) + ',' + gy(e)); }, true);
+  window.addEventListener('mousemove', (e) => { if (held) fast('m:' + gx(e) + ',' + gy(e)); }, true);
+  window.addEventListener('wheel', (e) => { fast('w:' + Math.round(e.deltaX) + ',' + Math.round(e.deltaY)); e.preventDefault(); }, { capture: true, passive: false });
+  window.addEventListener('contextmenu', (e) => e.preventDefault(), true);
+})();
+</script>"#;
+
 fn inject_into_head(raw_html: &str, shim: &str) -> Vec<u8> {
     if let Some(pos) = raw_html.find("<head>") {
         let idx = pos + "<head>".len();
@@ -96,7 +119,10 @@ pub fn get_web_asset(path: &str) -> Option<Asset> {
             let html = include_str!("../../www/index.html");
             Some(Asset {
                 mime: "text/html; charset=utf-8",
+                #[cfg(not(target_os = "linux"))]
                 data: Cow::Owned(inject_into_head(html, PET_SHIM_TAG)),
+                #[cfg(target_os = "linux")]
+                data: Cow::Owned(inject_into_head(html, &format!("{}\n{}", PET_SHIM_TAG, LINUX_INPUT_SHIM_TAG))),
             })
         }
         "panel.html" => {

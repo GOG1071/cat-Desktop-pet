@@ -80,6 +80,38 @@ cargo build --release
 sh BUILD_MACBOOK_M4.command
 ```
 
+### 🐧 Linux (Wayland + X11)
+
+```bash
+# Arch / Omarchy
+sudo pacman -S --needed webkit2gtk-4.1 gtk3 gtk-layer-shell libayatana-appindicator gst-plugins-good
+# Debian / Ubuntu 24.04
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libgtk-layer-shell-dev libayatana-appindicator3-dev libx11-dev gstreamer1.0-plugins-good
+
+cd rust && cargo build --release
+./target/release/CatCursorPet          # --show-panel opens the control panel on start
+```
+
+- **Wayland**: the cat and the control panel are `wlr-layer-shell` overlay surfaces (namespaces `cat-cursor-pet` and `cat-cursor-pet-panel`). Wayland gives apps no global cursor, so cursor following uses the **Hyprland** IPC socket; on other Wayland compositors the cat roams on its own. In "All monitors" mode the cat hops to whichever monitor the cursor is on.
+- **X11**: one always-on-top window spans every monitor; cursor and mouse buttons come from `XQueryPointer`, so drag-stretch works too.
+- **Yarn ball**: the overlay only takes clicks on the yarn, so you can grab it (left) or kick it (right) directly. Clicks everywhere else go to the apps underneath.
+- **Hotkeys**: Wayland has no global key grabs, so bind `CatCursorPet --action N` in your compositor (`1`–`9` = the `Ctrl + 1..9` actions, `0` = quit):
+
+  ```ini
+  # hyprland.conf
+  bind = SUPER ALT, 1, exec, CatCursorPet --action 1
+  bind = SUPER ALT, 5, exec, CatCursorPet --action 5
+  ```
+- The tray icon (StatusNotifierItem) opens a menu with **Open panel**; settings and `vrm/` live in `~/.local/share/CatCursorPet/`, and *Launch at startup* writes `~/.config/autostart/cat-cursor-pet.desktop`.
+- **Clicks & scroll on Wayland**: no compositor exposes global mouse buttons, so the app reads mice from `/dev/input` (mice only, never keyboards). Give the logged-in user access to mouse devices once:
+
+  ```bash
+  echo 'SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_MOUSE}=="1", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-cat-cursor-pet-mouse.rules
+  sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=input
+  ```
+  Without it the cat still follows the cursor, but only reacts to clicks on the yarn ball.
+- **Roam mode** stays on the monitor it is on; only *Follow* hops between monitors with the cursor.
+
 ---
 
 ## ⭐ Star History
