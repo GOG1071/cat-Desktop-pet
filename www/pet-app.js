@@ -675,20 +675,109 @@
     targetX: W * 0.5,
     targetY: H * 0.55,
     chasingYarn: false,
+    // Roam never hands the controller a far target at once: a gap > 150px is a "jump", which the
+    // controller covers in a 0.3s dash (it looked like teleporting). Instead the target glides there.
+    goal: null, // { x, y, speed } in CSS px, px/s
+    cur: null,  // where the glided target is now
   };
+  // Roam paces (px/s at 100% size). Each move starts at a random pace and may change pace on the way,
+  // so the cat mixes walking and trotting. Both sit well clear of the controller's walk/run threshold
+  // (in between, the gait flickers): 110 always walks, 300 always trots.
+  const ROAM_WALK = 110, ROAM_TROT = 300, ROAM_TROT_CHANCE = 0.4;
+  const roamPace = () => (Math.random() < ROAM_TROT_CHANCE ? ROAM_TROT : ROAM_WALK);
+  const ROAM_SMOOTHNESS = 3; // action/gait changes blend this many times slower than in follow mode
+  const ROAM_NAP_MS = 15000; // a roam nap lasts at least this long
+  const ROAM_WAKE_STRETCH_MS = [1500, 5000]; // waking from a nap: always a stretch first, this long
 
-  function stepRoam(nowMs) {
-    if (demo || heldYarn) return;
+  // Start gliding the roam target from the cat's current hotspot towards (x, y).
+  function roamTo(x, y, speed) {
+    const h = frameCat && frameCat.hotspot;
+    roam.cur = h ? { x: h.x, y: h.y } : { x, y };
+    roam.goal = { x, y, speed: speed * cfg.scale, paceAt: performance.now() + 1500 + Math.random() * 2500 };
+    return Math.hypot(x - roam.cur.x, y - roam.cur.y) / roam.goal.speed * 1000; // ms to arrive
+  }
+
+  function glideRoam(dt, nowMs) {
+    if (!roam.goal || !roam.cur) return;
+    // Leash: wait while the cat is busy (purr spin, waking up) instead of letting the target run off;
+    // a target far ahead when the clip ends makes the controller dash to it.
+    if (frameCat && frameCat.away > 40 * cfg.scale) return;
+    if (nowMs > roam.goal.paceAt) { // now and then, speed up into a trot or slow back to a walk
+      roam.goal.speed = roamPace() * cfg.scale;
+      roam.goal.paceAt = nowMs + 1500 + Math.random() * 2500;
+    }
+    const dx = roam.goal.x - roam.cur.x, dy = roam.goal.y - roam.cur.y, d = Math.hypot(dx, dy);
+    const step = roam.goal.speed * dt;
+    if (d <= step) { roam.cur.x = roam.goal.x; roam.cur.y = roam.goal.y; }
+    else { roam.cur.x += (dx / d) * step; roam.cur.y += (dy / d) * step; }
+    cat.pointerMove(roam.cur.x, roam.cur.y, nowMs);
+  }
+
+  // ------------------------------------------------------------------ Fetch: trot over to the yarn on a click
+  // A click on the yarn far from the cat used to move the cat's target straight to the ball, a pointer jump
+  // the controller covers with a 0.3s dash. Now the cat drops what it is doing and trots there first.
+  const FETCH_NEAR = 40; // px at 100% size: closer than this, the cat reacts on the spot
+  let fetch = null;      // { cur, speed, then: 'grab' | 'swat' | 'none' }
+
+  function catIsFar(x, y) {
+    const h = frameCat && frameCat.hotspot;
+    return !h || Math.hypot(x - h.x, y - h.y) > FETCH_NEAR * cfg.scale;
+  }
+
+  function startFetch(then) {
+    cat.cancel();
+    roam.goal = null; roam.napping = false; roam.chasingYarn = false;
+    const h = (frameCat && frameCat.hotspot) || yarn.center();
+    fetch = { cur: { x: h.x, y: h.y }, speed: ROAM_TROT * cfg.scale, then };
+  }
+
+  function stepFetch(dt, nowMs) {
+    if (!fetch) return;
+    const o = yarn.center(), f = fetch;
+    if (!frameCat || frameCat.away <= 40 * cfg.scale) { // leash: never run off ahead of the cat
+      const dx = o.x - f.cur.x, dy = o.y - f.cur.y, d = Math.hypot(dx, dy), s = f.speed * dt;
+      if (d <= s) { f.cur.x = o.x; f.cur.y = o.y; } else { f.cur.x += (dx / d) * s; f.cur.y += (dy / d) * s; }
+    }
+    cat.pointerMove(f.cur.x, f.cur.y, nowMs);
+    const arrived = Math.hypot(o.x - f.cur.x, o.y - f.cur.y) < 12 * cfg.scale && frameCat && frameCat.away < 36;
+    if (!arrived) return;
+    fetch = null;
+    roam.nextAt = nowMs + 1500 + Math.random() * 1500;
+    if (f.then === 'grab' && heldYarn && heldYarn.fetching) {
+      const grabbed = cat.grab({ height: (yarn.b.r * 1.45) / cfg.scale, dy: yarn.b.r * CE });
+      heldYarn.fetching = false; heldYarn.freeCarry = !grabbed; heldYarn.t = 0;
+    } else if (f.then === 'swat' && cfg.mode !== 'sleep') {
+      cat.press(Math.random() < 0.5 ? 'left' : 'right', f.cur.x, f.cur.y, nowMs);
+    }
+  }
+
+  function stepRoam(nowMs, dt) {
+    if (demo || heldYarn || fetch) { roam.goal = null; return; }
     if (nowMs < roam.nextAt) {
       if (roam.chasingYarn && cfg.yarnEnabled) {
         const o = yarn.center();
-        cat.pointerMove(o.x, o.y, nowMs);
-        if (frameCat && frameCat.away < 36) {
-          cat.press(Math.random() < 0.5 ? 'left' : 'right', o.x, o.y, nowMs);
+        if (!roam.goal) roamTo(o.x, o.y, roamPace());
+        roam.goal.x = o.x; roam.goal.y = o.y;
+        // Swat only once the glided target has reached the ball: pressing at the ball while the target
+        // is still on the way is a > 150px pointer jump, which the controller covers with a dash.
+        const arrived = roam.cur && Math.hypot(o.x - roam.cur.x, o.y - roam.cur.y) < 12 * cfg.scale;
+        if (arrived && frameCat && frameCat.away < 36) {
+          cat.press(Math.random() < 0.5 ? 'left' : 'right', roam.cur.x, roam.cur.y, nowMs);
           roam.chasingYarn = false;
+          roam.goal = null;
           roam.nextAt = nowMs + 1400 + Math.random() * 1800;
         }
       }
+      glideRoam(dt, nowMs);
+      return;
+    }
+
+    if (roam.napping) {
+      // Waking up: always a good stretch (random length) before anything else.
+      roam.napping = false;
+      const [lo, hi] = ROAM_WAKE_STRETCH_MS, ms = lo + Math.random() * (hi - lo);
+      cat.trigger('stretch', { ms });
+      roam.nextAt = nowMs + ms + 400;
       return;
     }
 
@@ -697,13 +786,14 @@
       // Chase and swat the yarn ball!
       roam.chasingYarn = true;
       const o = yarn.center();
-      cat.pointerMove(o.x, o.y, nowMs);
-      roam.nextAt = nowMs + 2800 + Math.random() * 2000;
+      roam.nextAt = nowMs + roamTo(o.x, o.y, roamPace()) + 2800 + Math.random() * 2000;
     } else if (roll < 0.44) {
       // Rest / nap for a bit
       roam.chasingYarn = false;
+      roam.goal = null;
+      roam.napping = true;
       cat.trigger('lieDown');
-      roam.nextAt = nowMs + 5500 + Math.random() * 6500;
+      roam.nextAt = nowMs + ROAM_NAP_MS + Math.random() * 10000;
     } else if (roll < 0.52) {
       // Visit near the user's real cursor
       roam.chasingYarn = false;
@@ -711,11 +801,11 @@
       const oy = (Math.random() - 0.5) * 100;
       roam.targetX = clamp(pointer.x + ox, 80, W - 80);
       roam.targetY = clamp(pointer.y + oy, 100, H - 90);
-      cat.pointerMove(roam.targetX, roam.targetY, nowMs);
-      roam.nextAt = nowMs + 2600 + Math.random() * 2400;
+      roam.nextAt = nowMs + roamTo(roam.targetX, roam.targetY, roamPace()) + 2600 + Math.random() * 2400;
     } else if (roll < 0.58) {
       // Stretch or purr happily
       roam.chasingYarn = false;
+      roam.goal = null;
       cat.trigger(Math.random() < 0.5 ? 'stretch' : 'purr360');
       roam.nextAt = nowMs + 2600 + Math.random() * 1800;
     } else {
@@ -724,10 +814,12 @@
       const padX = Math.min(140, W * 0.12);
       const padTop = Math.min(130, H * 0.14);
       const padBot = Math.min(100, H * 0.12);
-      roam.targetX = padX + Math.random() * Math.max(40, W - padX * 2);
-      roam.targetY = padTop + Math.random() * Math.max(40, H - padTop - padBot);
-      cat.pointerMove(roam.targetX, roam.targetY, nowMs);
-      roam.nextAt = nowMs + 2500 + Math.random() * 3500;
+      // A stroll: a few hundred px from where the cat is, not anywhere on a (possibly huge) desktop.
+      const h = (frameCat && frameCat.hotspot) || { x: W * 0.5, y: H * 0.55 };
+      const ang = Math.random() * TAU, dist = (220 + Math.random() * 480) * cfg.scale;
+      roam.targetX = clamp(h.x + Math.cos(ang) * dist, padX, Math.max(padX, W - padX));
+      roam.targetY = clamp(h.y + Math.sin(ang) * dist * 0.6, padTop, Math.max(padTop, H - padBot));
+      roam.nextAt = nowMs + roamTo(roam.targetX, roam.targetY, roamPace()) + 2500 + Math.random() * 3500;
     }
   }
 
@@ -819,8 +911,9 @@
       if (!loadLeft) cat.setLoading(false);
     }
 
+    stepFetch(dt, nowMs);
     if (cfg.mode === 'roam') {
-      stepRoam(nowMs);
+      stepRoam(nowMs, dt);
     }
 
     const c = (frameCat = cat.update(dt, nowMs));
@@ -945,12 +1038,19 @@
     if (typeof next.mode === 'string' && ['follow', 'roam', 'sleep'].includes(next.mode)) {
       const prevMode = cfg.mode;
       cfg.mode = next.mode;
+      // Roam decides when the cat naps; the controller must not doze off between strolls on its own.
+      cat.setAutoSleep(cfg.mode !== 'roam');
+      // Roam: ease from one action into the next instead of snapping (follow mode stays quick to react).
+      cat.setSmoothness(cfg.mode === 'roam' ? ROAM_SMOOTHNESS : 1);
       if (leftDrag) { if (leftDrag.active) cat.drop(); leftDrag = null; }
       if (cfg.mode === 'sleep') {
         endYarnDemo();
+        fetch = null;
         cat.trigger('lieDown');
       } else if (cfg.mode === 'roam') {
         roam.nextAt = performance.now() + 200;
+        roam.goal = null;
+        roam.napping = false;
       } else if (prevMode === 'sleep') {
         cat.pointerMove(pointer.x, pointer.y, performance.now());
       }
@@ -1010,17 +1110,17 @@
       case 'loading':
         loadLeft = loadLeft > 0 ? 0 : 5;
         cat.setLoading(loadLeft > 0);
-        showToast(loadLeft > 0 ? 'Đang loading...' : 'Hết loading!');
+        showToast(loadLeft > 0 ? 'Loading...' : 'Done loading!');
         break;
       case 'tossYarn':
         cfg.yarnEnabled = true;
         yarn.bounds(0, W, 32, H - 48, cfg.scale, false);
         yarn.toss(pointer.x, pointer.y);
-        showToast('Ném cuộn len mới!');
+        showToast('New yarn ball!');
         break;
       case 'demoYarn':
         startYarnDemo();
-        showToast('Bé mèo đang ôm cuộn len!');
+        showToast('The cat is hugging the yarn!');
         break;
       case 'toast':
         showToast(payload && payload.text);
@@ -1054,9 +1154,10 @@
       pointer.seen = true;
       if (!cfg.visible) return;
       if (heldYarn && !heldYarn.isDemo) {
-        cat.pointerMove(p.x, p.y, nowMs);
+        if (!heldYarn.fetching) cat.pointerMove(p.x, p.y, nowMs);
         return;
       }
+      if (fetch) return; // trotting to the yarn: let it get there
       if (cfg.mode === 'follow' && !demo) {
         if (leftDrag && cfg.reactClicks) {
           if (!leftDrag.active && Math.hypot(p.x - leftDrag.x0, p.y - leftDrag.y0) > 10) {
@@ -1087,6 +1188,13 @@
       if (btn === 0 && cfg.yarnEnabled && (hitFlag === 2 || (hitFlag === 1 && nearYarn(p.x, p.y)))) {
         leftDrag = null;
         endYarnDemo();
+        if (catIsFar(p.x, p.y)) {
+          // The cursor carries the yarn while the cat trots over; it takes the yarn when it arrives.
+          heldYarn = { t: 0, isDemo: false, freeCarry: true, fetching: true, t0: nowMs, x0: p.x, y0: p.y };
+          startFetch('grab');
+          return;
+        }
+        cat.cancel();
         cat.pointerMove(p.x, p.y, nowMs);
         const grabbedByCat = cat.grab({ height: (yarn.b.r * 1.45) / cfg.scale, dy: yarn.b.r * CE });
         heldYarn = { t: 0, isDemo: false, freeCarry: !grabbedByCat, t0: nowMs, x0: p.x, y0: p.y };
@@ -1098,7 +1206,9 @@
         endYarnDemo();
         const ang = Math.random() * TAU;
         yarn.push(Math.cos(ang) * 520, Math.sin(ang) * 520, 240);
+        if (cfg.mode !== 'sleep' && catIsFar(p.x, p.y)) { startFetch('swat'); return; }
         if (cfg.mode !== 'sleep') {
+          cat.cancel();
           cat.pointerMove(p.x, p.y, nowMs);
           cat.press('right', p.x, p.y, nowMs);
         }
@@ -1125,6 +1235,8 @@
           leftDrag = null;
         }
         if (heldYarn && !heldYarn.isDemo) {
+          const wasFetching = !!heldYarn.fetching;
+          if (wasFetching && fetch) fetch.then = 'none'; // let go before the cat got there
           const wasCatGrab = !heldYarn.freeCarry;
           const quickClick =
             heldYarn.t0 != null &&
@@ -1151,7 +1263,8 @@
             b.vx = 0;
             b.vz = 0;
             yarn.push(dx * speed, (dy * speed) / SE, 260);
-            if (cfg.mode !== 'sleep') cat.press('left', pointer.x, pointer.y, nowMs);
+            if (wasFetching && fetch) fetch.then = 'swat'; // still on its way: swat the ball when it gets there
+            else if (cfg.mode !== 'sleep') cat.press('left', pointer.x, pointer.y, nowMs);
             sound.init();
           } else {
             const v = Math.hypot(b.vx, b.vz);
