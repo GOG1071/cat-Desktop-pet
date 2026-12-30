@@ -284,7 +284,7 @@ mod imp {
         let pm = get_monitors_sorted()[0].clone();
         let w = (356.0 * pm.scale).round() as i32;
         // Tall enough for every section, but clamped to the screen (content scrolls if still too short).
-        let h = ((720.0 * pm.scale).round() as i32).min(pm.work.h - 24).max(320);
+        let h = ((800.0 * pm.scale).round() as i32).min(pm.work.h - 24).max(320);
         let x = (pm.work.x + pm.work.w - w - 12).max(pm.work.x + 8);
         let y = (pm.work.y + pm.work.h - h - 12).max(pm.work.y + 8);
         // Raw Win32 placement — tao's set_inner_size is unreliable on these hidden undecorated windows.
@@ -584,7 +584,7 @@ mod imp {
         // On macOS, Menu Bar is at the TOP-RIGHT, so anchor QuickPanel neatly below the Menu Bar!
         let pm = get_monitors_sorted()[0].clone();
         let w = 356.0;
-        let h = (720.0_f64).min(pm.work.h as f64 - 34.0 - 16.0).max(320.0);
+        let h = (800.0_f64).min(pm.work.h as f64 - 34.0 - 16.0).max(320.0);
         let x = (pm.work.x as f64 + pm.work.w as f64 - w - 12.0).max(pm.work.x as f64 + 8.0);
         let y = pm.work.y as f64 + 34.0;
         panel_win.set_outer_position(LogicalPosition::new(x, y));
@@ -661,7 +661,7 @@ mod imp {
 mod imp;
 
 #[cfg(target_os = "linux")]
-pub use imp::{popup_menu_open, set_follow_cursor_display, set_yarn_input_shape, CursorSource};
+pub use imp::{popup_menu_open, remember_overlay_rect, uses_layer_shell, set_follow_cursor_display, set_yarn_input_shape, CursorSource};
 
 pub use imp::{
     acquire_single_instance, apply_overlay_styles, configure_panel_styles, ensure_overlay_highest,

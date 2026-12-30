@@ -8,6 +8,12 @@ description = "Cat Cursor Pet — Ultra-light Native Rust Desktop Pet for Window
 name = "CatCursorPet"
 path = "src/main.rs"
 
+# Linux/Wayland draws the cat in a separate GTK4 process (overlay-gtk4): GTK4 + WebKit 6 hand frames
+# to the compositor directly, where GTK3 copies every full-screen frame back to the CPU.
+[workspace]
+members = ["overlay-gtk4"]
+default-members = [".", "overlay-gtk4"]
+
 [dependencies]
 tao = "0.30"
 # `transparent` is REQUIRED on macOS: without it wry never sets WKWebView.drawsBackground = NO,

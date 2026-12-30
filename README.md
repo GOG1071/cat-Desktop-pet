@@ -84,13 +84,15 @@ sh BUILD_MACBOOK_M4.command
 
 ```bash
 # Arch / Omarchy
-sudo pacman -S --needed webkit2gtk-4.1 gtk3 gtk-layer-shell libayatana-appindicator gst-plugins-good
+sudo pacman -S --needed webkit2gtk-4.1 gtk3 gtk-layer-shell webkitgtk-6.0 gtk4 gtk4-layer-shell libayatana-appindicator gst-plugins-good
 # Debian / Ubuntu 24.04
-sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libgtk-layer-shell-dev libayatana-appindicator3-dev libx11-dev gstreamer1.0-plugins-good
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libgtk-layer-shell-dev libwebkitgtk-6.0-dev libgtk-4-dev libgtk4-layer-shell-dev libayatana-appindicator3-dev libx11-dev gstreamer1.0-plugins-good
 
-cd rust && cargo build --release
+cd rust && cargo build --release      # builds CatCursorPet and CatCursorPetOverlay
 ./target/release/CatCursorPet          # --show-panel opens the control panel on start
 ```
+
+- **Overlay process (Wayland)**: the cat is drawn by `CatCursorPetOverlay`, a GTK4 + WebKit 6 process the app starts from its own folder (keep both binaries together). GTK3's web view copies every full-screen frame from the GPU back to the CPU; GTK4 hands frames to the compositor directly, which measured about half the CPU at 60 fps. Without the helper (or on X11) the app falls back to its GTK3 overlay. **Frame rate** and **Renderer** (GTK default / OpenGL / Vulkan, applied on restart) are in the control panel; on NVIDIA, OpenGL measured far cheaper than Vulkan.
 
 - **Wayland**: the cat and the control panel are `wlr-layer-shell` overlay surfaces (namespaces `cat-cursor-pet` and `cat-cursor-pet-panel`). Wayland gives apps no global cursor, so cursor following uses the **Hyprland** IPC socket; on other Wayland compositors the cat roams on its own. In "All monitors" mode the cat hops to whichever monitor the cursor is on.
 - **X11**: one always-on-top window spans every monitor; cursor and mouse buttons come from `XQueryPointer`, so drag-stretch works too.

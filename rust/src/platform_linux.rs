@@ -36,7 +36,7 @@ pub fn pinned_monitor(mons: &[MonitorRect]) -> Option<RectPx> {
 }
 
 /// Yarn hitbox in overlay-local logical px: the only part of the overlay that takes clicks.
-static YARN_SHAPE: Mutex<Option<(i32, i32, i32)>> = Mutex::new(None);
+static YARN_SHAPE: Mutex<Vec<(i32, i32, i32)>> = Mutex::new(Vec::new());
 
 pub fn uses_layer_shell() -> bool {
     gtk::is_initialized_main_thread() && is_wayland_display() && gtk_layer_shell::is_supported()
@@ -49,12 +49,6 @@ fn is_wayland_display() -> bool {
 }
 
 pub fn init_app_env() {
-    // GTK3 copies the web view's GPU frame back to the CPU for every frame it paints; for a
-    // full-screen overlay that cost a whole core at 5K. GTK's GLES path halves it (measured
-    // 64% -> 30% of a core). Set GDK_GL yourself to override.
-    if std::env::var_os("GDK_GL").is_none() {
-        std::env::set_var("GDK_GL", "always,gles");
-    }
     // Monitors are queried before tao builds its event loop; gtk::init is idempotent.
     if let Err(e) = gtk::init() {
         eprintln!("CatCursorPet: GTK init failed: {}", e);
@@ -149,6 +143,11 @@ fn ensure_layer(win: &Window, layer: Layer, overlay: bool) {
     }
 }
 
+/// The overlay helper process lives outside this one; record where it was sent.
+pub fn remember_overlay_rect(r: RectPx) {
+    *OVERLAY_RECT.lock().unwrap() = Some(r);
+}
+
 pub fn set_window_rect(win: &Window, r: RectPx) {
     *OVERLAY_RECT.lock().unwrap() = Some(r);
     if uses_layer_shell() {
@@ -189,7 +188,7 @@ pub fn set_overlay_drag_level(_win: &Window, _dragging: bool) {}
 pub fn position_quick_panel(panel_win: &Window) {
     let pm = get_monitors_sorted()[0].clone();
     let w = 356;
-    let h = (720).min(pm.work.h - 50).max(320);
+    let h = (800).min(pm.work.h - 50).max(320);
     if uses_layer_shell() {
         ensure_layer(panel_win, Layer::Overlay, false);
         let gw = panel_win.gtk_window();
@@ -202,10 +201,10 @@ pub fn position_quick_panel(panel_win: &Window) {
     panel_win.set_inner_size(LogicalSize::new(w as f64, h as f64));
 }
 
-/// Click-through everywhere except the yarn ball (which then gets real pointer events in the page).
+/// Click-through everywhere except the yarn balls (which then get real pointer events in the page).
 fn apply_input_shape(win: &Window) {
     let region = Region::create();
-    if let Some((x, y, r)) = *YARN_SHAPE.lock().unwrap() {
+    for &(x, y, r) in YARN_SHAPE.lock().unwrap().iter() {
         // Approximate the circle with 2px horizontal strips.
         let mut dy = -r;
         while dy <= r {
@@ -217,8 +216,8 @@ fn apply_input_shape(win: &Window) {
     win.gtk_window().input_shape_combine_region(Some(&region));
 }
 
-pub fn set_yarn_input_shape(win: &Window, shape: Option<(i32, i32, i32)>) {
-    *YARN_SHAPE.lock().unwrap() = shape;
+pub fn set_yarn_input_shape(win: &Window, balls: &[(i32, i32, i32)]) {
+    *YARN_SHAPE.lock().unwrap() = balls.to_vec();
     apply_input_shape(win);
 }
 
