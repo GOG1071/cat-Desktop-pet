@@ -39,6 +39,7 @@ windows-sys = { version = "0.59", features = [
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 gtk = "0.18"
 # v2_40: call_async_javascript_function (a fixed function body, so per-message scripts are not kept)
 webkit2gtk = { version = "=2.0.1", features = ["v2_40"] }

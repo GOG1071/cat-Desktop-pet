@@ -760,7 +760,18 @@ mod volume {
             eprintln!("CatCursorPet: pactl not available, so the cat will not react to volume changes");
             return;
         };
-        let child = Command::new("pactl").arg("subscribe").stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+        // The watcher must end with the app: otherwise every restart leaves a `pactl subscribe`
+        // behind, and once PipeWire's client limit fills up no app can reach the sound server.
+        let mut cmd = Command::new("pactl");
+        cmd.arg("subscribe").stdout(Stdio::piped()).stderr(Stdio::null());
+        unsafe {
+            use std::os::unix::process::CommandExt;
+            cmd.pre_exec(|| {
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+                Ok(())
+            });
+        }
+        let child = cmd.spawn();
         let Some(stdout) = child.ok().and_then(|mut c| c.stdout.take()) else {
             eprintln!("CatCursorPet: pactl subscribe failed, so the cat will not react to volume changes");
             return;
