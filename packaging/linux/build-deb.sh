@@ -19,9 +19,9 @@ git clone --depth 1 --branch "v$LS_VERSION" https://github.com/wmww/gtk4-layer-s
 meson setup "$work/ls/build" "$work/ls" --prefix=/usr --libdir="${PRIV#/usr/}" --buildtype=release \
   -Dexamples=false -Ddocs=false -Dtests=false -Dsmoke-tests=false -Dintrospection=false -Dvapi=false
 ninja -C "$work/ls/build"
-sudo meson install -C "$work/ls/build"           # build-time copy for pkg-config
 root="$work/root"
-DESTDIR="$root" meson install -C "$work/ls/build" # packaged copy
+DESTDIR="$root" meson install -C "$work/ls/build" # packaged copy (before the root install, which leaves root-owned logs)
+sudo meson install -C "$work/ls/build"           # build-time copy for pkg-config
 rm -rf "$root/usr/include" "$root$PRIV/pkgconfig"
 
 export PKG_CONFIG_PATH="$PRIV/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"

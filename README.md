@@ -37,6 +37,10 @@ Download the latest pre-built binaries directly from **[Releases](https://github
 | :--- | :--- | :---: | :--- |
 | **Windows 10 / 11 (x64)** | [`CatCursorPet-Windows-x64.zip`](https://github.com/thanhphu3495-hub/cat-Desktop-pet/releases/latest) | **~800 KB** | Extract → double-click **`CatCursorPet.exe`** (zero runtime install needed) |
 | **macOS Apple Silicon (M1–M4)** | [`CatCursorPet-macOS-M4.dmg`](https://github.com/thanhphu3495-hub/cat-Desktop-pet/releases/latest) | **~2 MB** | Open `.dmg` → drag **`CatCursorPet.app`** into **Applications** |
+| **Ubuntu 24.04+ / Debian-based (x64)** | [`cat-cursor-pet_*_amd64.deb`](https://github.com/GOG1071/cat-Desktop-pet/releases/tag/linux-v2.1.0) | **~2 MB** | `sudo apt install ./cat-cursor-pet_*_amd64.deb` → open **Cat Cursor Pet** from the app launcher |
+| **Arch / Omarchy (x64)** | [`cat-cursor-pet-*.pkg.tar.zst`](https://github.com/GOG1071/cat-Desktop-pet/releases/tag/linux-v2.1.0) | **~2 MB** | `sudo pacman -U cat-cursor-pet-*.pkg.tar.zst` → open **Cat Cursor Pet** from the app launcher |
+
+> 🐧 **Linux:** the packages also install a rule that lets the desktop user read mice; log out and back in once so the cat reacts to clicks and scrolling. Cursor following works on Hyprland and X11; on other Wayland desktops the cat roams on its own.
 
 > 💡 **First run on macOS (M1–M4):**
 > 1. Right-click `CatCursorPet.app` → **Open** (or *System Settings → Privacy & Security → Open Anyway*).
@@ -84,9 +88,11 @@ sh BUILD_MACBOOK_M4.command
 
 ```bash
 # Arch / Omarchy
-sudo pacman -S --needed webkit2gtk-4.1 gtk3 gtk-layer-shell webkitgtk-6.0 gtk4 gtk4-layer-shell libayatana-appindicator gst-plugins-good
+sudo pacman -S --needed webkit2gtk-4.1 gtk3 gtk-layer-shell webkitgtk-6.0 gtk4 gtk4-layer-shell libayatana-appindicator gst-plugins-good libpulse
+# ...or build and install it as a package from this clone: cd packaging/linux && makepkg -si
 # Debian / Ubuntu 24.04
-sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libgtk-layer-shell-dev libwebkitgtk-6.0-dev libgtk-4-dev libgtk4-layer-shell-dev libayatana-appindicator3-dev libx11-dev gstreamer1.0-plugins-good
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libgtk-layer-shell-dev libwebkitgtk-6.0-dev libgtk-4-dev libgtk4-layer-shell-dev libayatana-appindicator3-dev libx11-dev gstreamer1.0-plugins-good pulseaudio-utils
+# Ubuntu 24.04 has no libgtk4-layer-shell-dev: drop it there and run packaging/linux/build-deb.sh, which builds it and makes a .deb
 
 cd rust && cargo build --release      # builds CatCursorPet and CatCursorPetOverlay
 ./target/release/CatCursorPet          # --show-panel opens the control panel on start
