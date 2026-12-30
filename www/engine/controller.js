@@ -2,6 +2,9 @@
  *
  *   const c = CatController.create({ x, y, scale, reducedMotion })      x, y = hotspot in CSS px
  *   c.pointerMove(x, y, tMs)   c.press('left'|'right'|'both', x, y, tMs)   c.setLoading(on)   c.setBounds(w, h)   c.setScale(s)
+ *   c.warp(x, y)  (move the whole cat there at once, e.g. to centre it when the window gets its real size)
+ *   c.feel(x, y, tMs)  (shake detection only: the real cursor, when the target the cat walks to is a smoothed one;
+ *                       move that smoothed target with c.pointerMove(x, y, tMs, { shake: false }))
  *   c.scroll(dx, dy, tMs)      wheel or swipe in px, down positive: the cat rolls until it stops
  *   c.meow(loud)               the volume changed: a scream with a speech bubble; loud 1 = turned up, 0 = turned down
  *   c.grab({ height, dy })     something is being dragged: long stretch, front paws on it. height = its top in cat units, dy = px from the
@@ -246,7 +249,7 @@
     const YAW = CH.findIndex((c) => c[0] === 'root' && c[1] === 'yaw');
 
     // ---- input
-    function pointerMove(x, y, t) {
+    function pointerMove(x, y, t, opts) {
       if (!isFinite(x) || !isFinite(y)) return;
       if (t == null || !isFinite(t)) t = now;
       x = clamp(x, 0, W); y = clamp(y, 0, Hh);
@@ -259,6 +262,7 @@
       if (ptr.hist.length > 400) ptr.hist.splice(0, 200);
       if (auto && hypot(x - auto.px, y - auto.py) > 18) auto = null;
       if (jump || auto) return;
+      if (opts && opts.shake === false) return; // a smoothed target: its path is not the user's hand
       if (shake.add(x, y, t)) judge(t);
     }
     function judge(t) {
@@ -796,19 +800,30 @@
     }
 
     // ---- settings
+    function shift(kx, kz) { // move every world-space anchor of the cat by (kx, kz)
+      R.x += kx; R.z += kz; Hp.x += kx; Hp.z += kz; holdX += kx; holdZ += kz;
+      if (main.hx != null) { main.hx += kx; main.hz += kz; } if (grip) { grip.x += kx; grip.z += kz; }
+      if (auto) { auto.x += kx; auto.z += kz; } if (paw && paw.hx != null) { paw.hx += kx; paw.hz += kz; }
+      for (const l in feet) { const f = feet[l]; f.x += kx; f.z += kz; if (f.step) { f.step.x += kx; f.step.z += kz; if (f.step.tx != null) { f.step.tx += kx; f.step.tz += kz; } } }
+    }
     const api = {
       pointerMove, press, scroll, meow, grab, drop, trigger, update, pointerLeave,
       setLoading(v) { loading = !!v; if (!v) loadUntil = 0; },
       setBounds(w, h) { W = w > 0 ? w : Infinity; Hh = h > 0 ? h : Infinity; const x = clamp(ptr.x, 0, W), y = clamp(ptr.y, 0, Hh); if (x !== ptr.x || y !== ptr.y) { ptr.x = x; ptr.y = y; ptr.hist.length = 0; shake.reset(); startDash(); } },
       setScale(v) { // about the hotspot
         if (!(v > 0) || v === scale) return;
-        const ax = fx(ptr.x), az = fz(ptr.y); scale = v; const kx = fx(ptr.x) - ax, kz = fz(ptr.y) - az;
-        R.x += kx; R.z += kz; Hp.x += kx; Hp.z += kz; holdX += kx; holdZ += kz;
-        if (main.hx != null) { main.hx += kx; main.hz += kz; } if (grip) { grip.x += kx; grip.z += kz; }
-        if (auto) { auto.x += kx; auto.z += kz; } if (paw && paw.hx != null) { paw.hx += kx; paw.hz += kz; }
-        for (const l in feet) { const f = feet[l]; f.x += kx; f.z += kz; if (f.step) { f.step.x += kx; f.step.z += kz; if (f.step.tx != null) { f.step.tx += kx; f.step.tz += kz; } } }
+        const ax = fx(ptr.x), az = fz(ptr.y); scale = v; shift(fx(ptr.x) - ax, fz(ptr.y) - az);
+      },
+      warp(x, y) {
+        const kx = fx(x) - fx(ptr.x), kz = fz(y) - fz(ptr.y);
+        ptr.x = x; ptr.y = y; ptr.hist.length = 0; shake.reset(); shift(kx, kz);
       },
       cancel,
+      feel(x, y, t) {
+        if (!isFinite(x) || !isFinite(y)) return;
+        if (t == null || !isFinite(t)) t = now;
+        if (shake.add(x, y, t)) judge(t);
+      },
       setAutoSleep(v) { autoSleep = !!v; },
       setSmoothness(k) { blendK = k > 0 ? +k : 1; },
       setReducedMotion(v) { if (calm !== !!v) { calm = !!v; blend(0.15); } },
