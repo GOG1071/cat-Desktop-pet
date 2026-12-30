@@ -26,6 +26,83 @@ pub const COATS: &[CoatInfo] = &[
 ];
 
 pub const MODES: &[&str] = &["follow", "roam", "sleep"];
+/// Extra cats beyond the main one; each redraws with the shared overlay, so this bounds the cost.
+pub const MAX_EXTRA_CATS: usize = 7;
+
+/// Modes an extra cat can have: only the main cat follows the cursor.
+pub const EXTRA_MODES: &[&str] = &["roam", "sleep"];
+
+/// One extra cat. Older settings stored just the coat name, which still loads (roaming, main cat's size).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(from = "ExtraCatRepr")]
+pub struct ExtraCat {
+    pub coat: String,
+    pub mode: String,
+    /// 0 = the main cat's size (replaced with the real size when settings load or change).
+    pub scale: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ExtraCatRepr {
+    Coat(String),
+    Full {
+        coat: String,
+        #[serde(default)]
+        mode: String,
+        #[serde(default)]
+        scale: f64,
+    },
+}
+
+impl From<ExtraCatRepr> for ExtraCat {
+    fn from(r: ExtraCatRepr) -> Self {
+        match r {
+            ExtraCatRepr::Coat(coat) => ExtraCat { coat, mode: String::new(), scale: 0.0 },
+            ExtraCatRepr::Full { coat, mode, scale } => ExtraCat { coat, mode, scale },
+        }
+    }
+}
+
+impl ExtraCat {
+    /// None for an unknown coat; a bad mode becomes roam, a bad size the main cat's.
+    fn validated(mut self, main_scale: f64) -> Option<Self> {
+        if !COATS.iter().any(|c| c.key == self.coat) {
+            return None;
+        }
+        if !EXTRA_MODES.contains(&self.mode.as_str()) {
+            self.mode = "roam".to_string();
+        }
+        if !(self.scale > 0.2 && self.scale <= 3.0) {
+            self.scale = main_scale;
+        }
+        Some(self)
+    }
+}
+
+impl Settings {
+    /// The extra-cat list with one more roaming cat, in the first coat no cat wears yet. None when full.
+    pub fn with_extra_cat(&self) -> Option<Vec<ExtraCat>> {
+        if self.extra_cats.len() >= MAX_EXTRA_CATS {
+            return None;
+        }
+        let taken = |k: &str| k == self.coat || self.extra_cats.iter().any(|c| c.coat == k);
+        let pick = COATS.iter().map(|c| c.key).find(|k| !taken(k))
+            .unwrap_or(COATS[self.extra_cats.len() % COATS.len()].key);
+        let mut list = self.extra_cats.clone();
+        list.push(ExtraCat { coat: pick.to_string(), mode: "roam".to_string(), scale: self.scale });
+        Some(list)
+    }
+
+    /// Fill in what older settings files left out of the extra cats.
+    pub fn normalize_extra_cats(&mut self) {
+        let main_scale = self.scale;
+        self.extra_cats = std::mem::take(&mut self.extra_cats).into_iter()
+            .filter_map(|c| c.validated(main_scale))
+            .take(MAX_EXTRA_CATS)
+            .collect();
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -43,6 +120,15 @@ pub struct Settings {
     pub show_outline: bool,
     pub show_shadow: bool,
     pub show_bones: bool,
+    /// Frame cap for drawing the cat; 0 = every display refresh.
+    pub max_fps: u32,
+    /// Linux/Wayland: GTK4 renderer for the overlay process ("gl", "vulkan"; "" = GTK's default).
+    /// Read at startup only.
+    pub renderer: String,
+    /// Linux "All monitors" mode: [x, y, w, h] of the monitor the cat was last on; it starts there.
+    pub last_monitor: Vec<i32>,
+    /// The extra cats sharing the overlay with the main cat, each with its own coat, mode and size.
+    pub extra_cats: Vec<ExtraCat>,
     pub visible: bool,
     pub cursor_offset: f64,
     pub monitor_index: usize,
@@ -69,6 +155,10 @@ impl Default for Settings {
             show_outline: false,
             show_shadow: false,
             show_bones: false,
+            max_fps: 30,
+            renderer: String::new(),
+            last_monitor: Vec::new(),
+            extra_cats: Vec::new(),
             visible: true,
             cursor_offset: 22.0,
             monitor_index: 0, // 0 = All monitors (cross-screen)
@@ -106,6 +196,19 @@ impl Settings {
             if let Some(v) = obj.get("showOutline").and_then(|x| x.as_bool()) { self.show_outline = v; }
             if let Some(v) = obj.get("showShadow").and_then(|x| x.as_bool()) { self.show_shadow = v; }
             if let Some(v) = obj.get("showBones").and_then(|x| x.as_bool()) { self.show_bones = v; }
+            if let Some(v) = obj.get("maxFps").and_then(|x| x.as_u64()) {
+                if v == 0 || (10..=240).contains(&v) { self.max_fps = v as u32; }
+            }
+            if let Some(v) = obj.get("renderer").and_then(|x| x.as_str()) {
+                if v.is_empty() || v == "gl" || v == "vulkan" { self.renderer = v.to_string(); }
+            }
+            if let Some(list) = obj.get("extraCats").and_then(|x| x.as_array()) {
+                self.extra_cats = list.iter()
+                    .filter_map(|x| serde_json::from_value::<ExtraCat>(x.clone()).ok())
+                    .filter_map(|c| c.validated(self.scale))
+                    .take(MAX_EXTRA_CATS)
+                    .collect();
+            }
             if let Some(v) = obj.get("visible").and_then(|x| x.as_bool()) { self.visible = v; }
             if let Some(v) = obj.get("cursorOffset").and_then(|x| x.as_f64()) { self.cursor_offset = v.clamp(0.0, 80.0); }
             if let Some(v) = obj.get("monitorIndex").and_then(|x| x.as_u64()) { self.monitor_index = v as usize; }
@@ -189,7 +292,8 @@ pub fn load_settings(data_dir: &Path) -> Settings {
     if let Ok(text) = fs::read_to_string(&path) {
         // Windows editors/PowerShell often prepend a UTF-8 BOM, which serde_json rejects.
         let text = text.trim_start_matches('\u{feff}').to_string();
-        if let Ok(s) = serde_json::from_str::<Settings>(&text) {
+        if let Ok(mut s) = serde_json::from_str::<Settings>(&text) {
+            s.normalize_extra_cats();
             return s;
         }
     }

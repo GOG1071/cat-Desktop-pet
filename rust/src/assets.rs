@@ -28,8 +28,9 @@ const PET_SHIM_TAG: &str = r#"<script>
     onAction: (cb) => actCbs.push(cb),
     sendReady: () => post({ t: 'ready' }),
     log: (msg) => post({ t: 'log', msg: String(msg) }),
-    updateYarnHitbox: (x, y, r) => post({
-      t: 'yarn', x, y, r, cw: window.innerWidth || 1, ch: window.innerHeight || 1
+    // balls: [[x, y, r], ...], one per cat's yarn (x/y/r: the first, for older hosts).
+    updateYarnHitbox: (x, y, r, balls) => post({
+      t: 'yarn', x, y, r, balls: balls || [[x, y, r]], cw: window.innerWidth || 1, ch: window.innerHeight || 1
     }),
   };
 })();
@@ -67,6 +68,7 @@ const PANEL_SHIM_TAG: &str = r#"<script>
     setAutoStart: (enabled) => post({ t: 'autostart', enabled }),
     hidePanel: () => post({ t: 'hide' }),
     spawnExtra: () => post({ t: 'extra' }),
+    clearExtra: () => post({ t: 'clearExtra' }),
     quitApp: () => post({ t: 'quit' }),
   };
   const metrics = () => post({ t: 'metrics', w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 });

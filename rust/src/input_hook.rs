@@ -21,9 +21,8 @@ static HOTKEYS_ENABLED: AtomicBool = AtomicBool::new(true);
 static REQUIRE_ALT: AtomicBool = AtomicBool::new(false);
 static RUNNING: AtomicBool = AtomicBool::new(true);
 
-static YARN_X: AtomicI32 = AtomicI32::new(0);
-static YARN_Y: AtomicI32 = AtomicI32::new(0);
-static YARN_R: AtomicI32 = AtomicI32::new(0);
+// One circle per yarn ball (desktop px): every cat in the overlay has its own ball.
+static YARN_BALLS: std::sync::Mutex<Vec<(i32, i32, i32)>> = std::sync::Mutex::new(Vec::new());
 static GRABBING_YARN: AtomicBool = AtomicBool::new(false);
 static SWALLOW_RIGHT_UP: AtomicBool = AtomicBool::new(false);
 
@@ -34,11 +33,11 @@ pub fn set_hotkey_config(enabled: bool, require_alt: bool) {
     REQUIRE_ALT.store(require_alt, Ordering::Relaxed);
 }
 
-pub fn set_yarn_hitbox(x: i32, y: i32, r: i32) {
-    YARN_X.store(x, Ordering::Relaxed);
-    YARN_Y.store(y, Ordering::Relaxed);
-    YARN_R.store(r, Ordering::Relaxed);
-    if r <= 0 {
+pub fn set_yarn_hitboxes(balls: &[(i32, i32, i32)]) {
+    let balls: Vec<_> = balls.iter().copied().filter(|b| b.2 > 0).collect();
+    let none = balls.is_empty();
+    *YARN_BALLS.lock().unwrap() = balls;
+    if none {
         GRABBING_YARN.store(false, Ordering::Relaxed);
         SWALLOW_RIGHT_UP.store(false, Ordering::Relaxed);
     }
@@ -50,14 +49,10 @@ pub fn stop() {
 
 #[inline]
 fn is_on_yarn(x: i32, y: i32) -> bool {
-    let r = YARN_R.load(Ordering::Relaxed);
-    if r <= 0 {
-        return false;
-    }
-    let dx = (x - YARN_X.load(Ordering::Relaxed)) as i64;
-    let dy = (y - YARN_Y.load(Ordering::Relaxed)) as i64;
-    let rr = r as i64;
-    dx * dx + dy * dy <= rr * rr
+    YARN_BALLS.lock().unwrap().iter().any(|&(bx, by, r)| {
+        let (dx, dy, rr) = ((x - bx) as i64, (y - by) as i64, r as i64);
+        dx * dx + dy * dy <= rr * rr
+    })
 }
 
 #[inline]
