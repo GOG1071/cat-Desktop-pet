@@ -45,6 +45,8 @@ pub fn set_yarn_hitboxes(balls: &[(i32, i32, i32)]) {
 
 pub fn stop() {
     RUNNING.store(false, Ordering::Relaxed);
+    #[cfg(target_os = "linux")]
+    crate::kwin_cursor::shutdown();
 }
 
 #[inline]
@@ -548,11 +550,11 @@ mod imp {
         thread::spawn(|| {
             let mut src = CursorSource::new();
             if src.is_none() {
-                eprintln!("CatCursorPet: no global cursor source (needs Hyprland or X11); the cat will roam on its own");
+                eprintln!("CatCursorPet: no global cursor source (needs Hyprland, KDE Plasma or X11); the cat will roam on its own");
                 return;
             }
             // Wayland exposes no global mouse buttons: read them from the mouse devices instead.
-            if matches!(src, CursorSource::Hyprland(_)) {
+            if matches!(src, CursorSource::Hyprland(_) | CursorSource::KWin(_)) {
                 thread::spawn(super::evdev::run);
             }
             let (mut last_x, mut last_y, mut last_mask) = (i32::MIN, i32::MIN, 0u32);

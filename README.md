@@ -37,10 +37,10 @@ Download the latest pre-built binaries directly from **[Releases](https://github
 | :--- | :--- | :---: | :--- |
 | **Windows 10 / 11 (x64)** | [`CatCursorPet-Windows-x64.zip`](https://github.com/thanhphu3495-hub/cat-Desktop-pet/releases/latest) | **~800 KB** | Extract → double-click **`CatCursorPet.exe`** (zero runtime install needed) |
 | **macOS Apple Silicon (M1–M4)** | [`CatCursorPet-macOS-M4.dmg`](https://github.com/thanhphu3495-hub/cat-Desktop-pet/releases/latest) | **~2 MB** | Open `.dmg` → drag **`CatCursorPet.app`** into **Applications** |
-| **Ubuntu 24.04+ / Debian-based (x64)** | [`cat-cursor-pet_*_amd64.deb`](https://github.com/GOG1071/cat-Desktop-pet/releases/tag/linux-v2.1.0) | **~2 MB** | `sudo apt install ./cat-cursor-pet_*_amd64.deb` → open **Cat Cursor Pet** from the app launcher |
-| **Arch / Omarchy (x64)** | [`cat-cursor-pet-*.pkg.tar.zst`](https://github.com/GOG1071/cat-Desktop-pet/releases/tag/linux-v2.1.0) | **~2 MB** | `sudo pacman -U cat-cursor-pet-*.pkg.tar.zst` → open **Cat Cursor Pet** from the app launcher |
+| **Ubuntu 24.04+ / Debian-based (x64)** | [`cat-cursor-pet_*_amd64.deb`](https://github.com/GOG1071/cat-Desktop-pet/releases/latest) | **~2 MB** | `sudo apt install ./cat-cursor-pet_*_amd64.deb` → open **Cat Cursor Pet** from the app launcher |
+| **Arch / Omarchy (x64)** | [`cat-cursor-pet-*.pkg.tar.zst`](https://github.com/GOG1071/cat-Desktop-pet/releases/latest) | **~2 MB** | `sudo pacman -U cat-cursor-pet-*.pkg.tar.zst` → open **Cat Cursor Pet** from the app launcher |
 
-> 🐧 **Linux:** the packages also install a rule that lets the desktop user read mice; log out and back in once so the cat reacts to clicks and scrolling. Cursor following works on Hyprland and X11; on other Wayland desktops the cat roams on its own.
+> 🐧 **Linux:** the packages also install a rule that lets the desktop user read mice; log out and back in once so the cat reacts to clicks and scrolling. Cursor following works on Hyprland, KDE Plasma (Wayland) and X11; on other Wayland desktops such as GNOME the cat roams on its own.
 
 > 💡 **First run on macOS (M1–M4):**
 > 1. Right-click `CatCursorPet.app` → **Open** (or *System Settings → Privacy & Security → Open Anyway*).
@@ -100,7 +100,7 @@ cd rust && cargo build --release      # builds CatCursorPet and CatCursorPetOver
 
 - **Overlay process (Wayland)**: the cat is drawn by `CatCursorPetOverlay`, a GTK4 + WebKit 6 process the app starts from its own folder (keep both binaries together). GTK3's web view copies every full-screen frame from the GPU back to the CPU; GTK4 hands frames to the compositor directly, which measured about half the CPU at 60 fps. Without the helper (or on X11) the app falls back to its GTK3 overlay. **Frame rate** and **Renderer** (GTK default / OpenGL / Vulkan, applied on restart) are in the control panel; on NVIDIA, OpenGL measured far cheaper than Vulkan.
 
-- **Wayland**: the cat and the control panel are `wlr-layer-shell` overlay surfaces (namespaces `cat-cursor-pet` and `cat-cursor-pet-panel`). Wayland gives apps no global cursor, so cursor following uses the **Hyprland** IPC socket; on other Wayland compositors the cat roams on its own. In "All monitors" mode the cat hops to whichever monitor the cursor is on.
+- **Wayland**: the cat and the control panel are `wlr-layer-shell` overlay surfaces (namespaces `cat-cursor-pet` and `cat-cursor-pet-panel`). Wayland gives apps no global cursor, so cursor following uses the **Hyprland** IPC socket, or on **KDE Plasma** a small KWin script the app loads (it reports the cursor over D-Bus and is removed on quit); on other Wayland compositors (GNOME, …) the cat roams on its own. In "All monitors" mode the cat hops to whichever monitor the cursor is on.
 - **X11**: one always-on-top window spans every monitor; cursor and mouse buttons come from `XQueryPointer`, so drag-stretch works too.
 - **Yarn ball**: the overlay only takes clicks on the yarn, so you can grab it (left) or kick it (right) directly. Clicks everywhere else go to the apps underneath.
 - **Hotkeys**: Wayland has no global key grabs, so bind `CatCursorPet --action N` in your compositor (`1`–`9` = the `Ctrl + 1..9` actions, `0` = quit):

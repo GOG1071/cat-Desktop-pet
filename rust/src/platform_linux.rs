@@ -254,6 +254,8 @@ pub fn get_cursor_pos() -> Option<(i32, i32)> {
 /// Global pointer reader: Hyprland IPC on Wayland, XQueryPointer on X11.
 pub enum CursorSource {
     Hyprland(String),
+    /// KDE Plasma on Wayland: KWin pushes the cursor to us (one shared tracker per process).
+    KWin(&'static crate::kwin_cursor::KWinCursor),
     X11(*mut x11::xlib::Display),
     None,
 }
@@ -273,6 +275,12 @@ impl CursorSource {
         }
         let wayland = std::env::var("WAYLAND_DISPLAY").is_ok()
             && std::env::var("GDK_BACKEND").map(|b| b != "x11").unwrap_or(true);
+        if wayland {
+            static KWIN: std::sync::OnceLock<Option<crate::kwin_cursor::KWinCursor>> = std::sync::OnceLock::new();
+            if let Some(k) = KWIN.get_or_init(crate::kwin_cursor::KWinCursor::start).as_ref() {
+                return CursorSource::KWin(k);
+            }
+        }
         if !wayland {
             let d = unsafe { x11::xlib::XOpenDisplay(std::ptr::null()) };
             if !d.is_null() {
@@ -305,6 +313,7 @@ impl CursorSource {
                 let ok = x11::xlib::XQueryPointer(*d, root, &mut rr, &mut cr, &mut rx, &mut ry, &mut wx, &mut wy, &mut mask);
                 if ok == 0 { None } else { Some((rx, ry, mask)) }
             },
+            CursorSource::KWin(k) => k.query().map(|(x, y)| (x, y, 0)),
             CursorSource::None => None,
         }
     }

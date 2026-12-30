@@ -3,6 +3,8 @@
 mod assets;
 mod config;
 mod input_hook;
+#[cfg(target_os = "linux")]
+mod kwin_cursor;
 mod overlay;
 mod platform;
 

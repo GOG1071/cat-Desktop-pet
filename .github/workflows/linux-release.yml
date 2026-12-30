@@ -67,6 +67,6 @@ jobs:
           **Ubuntu 24.04 / Debian-based:** download the `.deb`, then `sudo apt install ./cat-cursor-pet_*_amd64.deb`
           **Arch / Omarchy:** download the `.pkg.tar.zst`, then `sudo pacman -U cat-cursor-pet-*.pkg.tar.zst`
 
-          Then open **Cat Cursor Pet** from your app launcher. Cursor following needs Hyprland or X11; on other Wayland desktops the cat roams on its own. Log out and back in once so the cat can react to clicks and scrolling.
+          Then open **Cat Cursor Pet** from your app launcher. Cursor following works on Hyprland, KDE Plasma (Wayland) and X11; on other Wayland desktops such as GNOME the cat roams on its own. Log out and back in once so the cat can react to clicks and scrolling.
           NOTES
           )"
