@@ -872,11 +872,20 @@
   const FOLLOW_TROT_FROM = 160; // px at 100% size: farther than this the cat trots...
   const FOLLOW_WALK_BELOW = 70; // ...and drops back to a walk under this (a gap so the gait doesn't flicker)
 
+  // Shakes count only near the cat. The controller pulls its target to the centre of a shake, which was
+  // the cat's own spot when it stuck to the cursor; a shake across the screen dragged it there in one frame.
+  const SHAKE_REACH = 180; // px at 100% size, cursor to the cat's spot
+  function feelIfNear(p, x, y, nowMs) {
+    const h = p.frameCat && p.frameCat.hotspot;
+    if (h && Math.hypot(x - h.x, y - h.y) <= SHAKE_REACH * p.scale) p.cat.feel(x, y, nowMs);
+  }
+
   function stepFollow(p, dt, nowMs) {
     const dest = p.followDest;
     if (!dest) return;
     const h = p.frameCat && p.frameCat.hotspot;
-    if (!p.followCur) p.followCur = h ? { x: h.x, y: h.y } : { x: dest.x, y: dest.y };
+    if (!h) return; // before the first frame: starting the chase at the cursor left the cat sitting far behind
+    if (!p.followCur) p.followCur = { x: h.x, y: h.y };
     const f = p.followCur;
     const dx = dest.x - f.x, dy = dest.y - f.y, d = Math.hypot(dx, dy);
     if (d < 0.5) return; // caught up: leave the controller alone, so it can sit and doze as before
@@ -1100,9 +1109,9 @@
       stepFetch(p, dt, nowMs);
       const m = modeOf(p);
       if (m === 'roam') stepRoam(p, nowMs, dt);
-      // Follow: chase the cursor, unless the cat is fetching, carrying, demoing or being dragged along;
+      // Follow (and the drag reaction): chase the cursor, unless the cat is fetching, carrying or demoing;
       // then restart the chase from wherever the cat is once that ends.
-      if (m === 'follow' && !p.fetch && !p.demo && !userHolder() && !(leftDrag && leftDrag.active)) stepFollow(p, dt, nowMs);
+      if (m === 'follow' && !p.fetch && !p.demo && !userHolder()) stepFollow(p, dt, nowMs);
       else p.followCur = null;
     }
 
@@ -1461,13 +1470,16 @@
             main.cat.grab({ height: 18, dy: 0 });
           }
           if (leftDrag.active) {
-            main.cat.pointerMove(p.x, p.y, nowMs);
+            // Dragged along: chase the cursor itself (no offset) at the cat's pace; snapping the target
+            // to the cursor made the cat jump there in one frame.
+            main.followDest = { x: p.x, y: p.y };
+            feelIfNear(main, p.x, p.y, nowMs);
             return;
           }
         }
         const dest = applyOffset(p.x, p.y);
         main.followDest = dest;
-        main.cat.feel(dest.x, dest.y, nowMs); // shaking the mouse still makes it dizzy or purr
+        feelIfNear(main, dest.x, dest.y, nowMs); // shaking the mouse near the cat still makes it dizzy or purr
       }
       return;
     }
@@ -1515,7 +1527,7 @@
         main.followDest = dest;
         const at = main.followCur || dest; // swipe where the cat is heading, not at a far cursor (a dash)
         const side = btn === 1 ? 'right' : btn === 2 ? 'both' : 'left';
-        main.cat.press(side, at.x, at.y, nowMs);
+        main.cat.press(side, at.x, at.y, nowMs, { shake: false });
       }
       return;
     }

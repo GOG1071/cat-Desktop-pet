@@ -284,9 +284,9 @@
       wheel.until = max(wheel.until, (t != null && isFinite(t) ? min(t, now + 100) : now) + TUNE.roll.quiet * 1000);
     }
     function pointerLeave() { shake.reset(); shakeInfo = { n: 0, kind: null }; ptr.seen = false; }
-    function press(side, x, y, t) {
+    function press(side, x, y, t, opts) { // opts as for pointerMove ({ shake: false } for a smoothed target)
       if (!PAW[side]) side = 'left';
-      if (isFinite(x) && isFinite(y) && x != null && y != null) pointerMove(x, y, t);
+      if (isFinite(x) && isFinite(y) && x != null && y != null) pointerMove(x, y, t, opts);
       auto = null; restNext = null; still = 0; anchor.x = ptr.x; anchor.y = ptr.y; grace = 0;
       if (main.name === 'spinFall' || grip && grip.on) return;
       if (waiting) { waiting.push(side); if (waiting.length > 3) waiting.shift(); return; }
