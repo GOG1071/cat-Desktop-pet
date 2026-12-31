@@ -182,8 +182,8 @@
   .scroll::-webkit-scrollbar { width: 6px; }
   .scroll::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.22); border-radius: 3px; }
   /* Which cat the Mode / Breed / Size buttons change (only shown with extra cats). */
-  .cat-tabs { display: flex; flex-wrap: wrap; gap: 4px; flex-shrink: 0; }
-  .cat-tabs .pill { flex: 0 0 auto; padding: 4px 9px; }
+  .cat-tabs { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .cat-tabs .pill { flex: 0 0 auto; width: 28px; padding: 4px 0; }
   .cat-tabs[hidden] { display: none; }
   .pill:disabled { opacity: 0.4; cursor: default; }
   button.danger {
@@ -202,7 +202,11 @@
     </div>
     <button class="close-btn" id="btn-close" title="Close">✕</button>
   </div>
-  <div class="cat-tabs" id="cat-tabs" hidden></div>
+  <div class="cat-tabs" id="cat-tabs" hidden>
+    <button class="pill" id="btn-cat-prev" title="Previous cat">‹</button>
+    <select id="sel-cat" title="Which cat Mode, Breed and Size change"></select>
+    <button class="pill" id="btn-cat-next" title="Next cat">›</button>
+  </div>
 
   <div class="scroll">
   <div>
@@ -358,14 +362,15 @@
     if (selCat > extras.length) selCat = 0;
     const box = $('cat-tabs');
     box.hidden = extras.length === 0;
-    box.innerHTML = '';
+    const sel = $('sel-cat');
+    sel.innerHTML = '';
     [{ coat: s.coat, name: 'Main' }].concat(extras.map((c, i) => ({ coat: c.coat, name: `Cat ${i + 2}` }))).forEach((c, i) => {
-      const b = document.createElement('button');
-      b.className = 'pill' + (i === selCat ? ' active' : '');
-      b.textContent = `${c.name} · ${coatLabel(c.coat)}`;
-      b.addEventListener('click', () => { selCat = i; render(lastState); });
-      box.appendChild(b);
+      const o = document.createElement('option');
+      o.value = String(i);
+      o.textContent = `${c.name} · ${coatLabel(c.coat)}`;
+      sel.appendChild(o);
     });
+    sel.value = String(selCat);
     // The picked cat's own values (the main cat's are the settings themselves).
     return selCat === 0 ? { coat: s.coat, mode: s.mode, scale: s.scale } : extras[selCat - 1];
   }
@@ -430,6 +435,15 @@
     $('row-vrm').style.display = kind === 'vrm' ? '' : 'none';
     syncing = false;
   }
+
+  const pickCat = (i) => {
+    const n = ((lastState && lastState.settings.extraCats) || []).length + 1;
+    selCat = ((i % n) + n) % n;
+    render(lastState);
+  };
+  $('sel-cat').addEventListener('change', (e) => { if (!syncing) pickCat(parseInt(e.target.value, 10)); });
+  $('btn-cat-prev').addEventListener('click', () => pickCat(selCat - 1));
+  $('btn-cat-next').addEventListener('click', () => pickCat(selCat + 1));
 
   document.querySelectorAll('[data-digit]').forEach((b) => {
     b.addEventListener('click', () => window.panelAPI.triggerDigit(parseInt(b.dataset.digit, 10)));
