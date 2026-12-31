@@ -41,7 +41,8 @@ b=plans/native-linux-renderer/baseline.md
 need $b
 for s in '(a)' '(b)' '(c)'; do grep -q "^## $s" $b && echo "ok  section $s" || bad "baseline.md has no section $s"; done
 n=$(grep -c '^| TOTAL |' $b || true)
-[ "$n" -ge 6 ] && echo "ok  $n TOTAL rows (a:1, b:4, c:1)" || bad "baseline.md has $n TOTAL rows, expected at least 6"
+[ "$n" -ge 5 ] && echo "ok  $n TOTAL rows (a:1, b:4; c adds one when the user's app was running)" || bad "baseline.md has $n TOTAL rows, expected at least 5"
+sed -n '/^## (c)/,$p' $b | grep -qE '^\| TOTAL \||^No sample was possible' && echo "ok  (c) has a sample or says why not" || bad "baseline.md (c) has neither a sample nor the reason"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "PHASE 1 ACCEPT: PASS"; else echo "PHASE 1 ACCEPT: FAIL" >&2; exit 1; fi

@@ -131,12 +131,16 @@ PY2
     while [ $# -gt 0 ]; do case "$1" in --secs) secs=$2;; --runs) runs=$2;; *) echo "unknown flag $1" >&2; exit 2;; esac; shift 2; done
     pid=$(pgrep -x -u "$(id -u)" CatCursorPet | head -1)
     [ -n "$pid" ] || { echo "no running CatCursorPet of this user" >&2; exit 1; }
-    echo "#### live: running app pid $pid, no restart, no config change"
+    echo "#### live: running app pid $pid, binary $(readlink /proc/$pid/exe), no restart, no config change"
     echo; echo "settings.json (read only):"; echo '```json'
     cat "${XDG_DATA_HOME:-$HOME/.local/share}/CatCursorPet/settings.json" 2>/dev/null
     echo '```'
     echo "hyprctl monitors (name, size, scale):"; echo '```'
-    hyprctl monitors -j 2>/dev/null | python3 -c 'import sys,json; [print(m["name"], f"{m[\"width\"]}x{m[\"height\"]}@{m[\"refreshRate\"]:.0f}", "scale", m["scale"]) for m in json.load(sys.stdin)]' 2>&1
+    hyprctl monitors -j 2>/dev/null | python3 -c "
+import sys, json
+for m in json.load(sys.stdin):
+    print(m['name'], '%dx%d@%d' % (m['width'], m['height'], round(m['refreshRate'])), 'scale', m['scale'])
+" 2>&1
     echo '```'; echo
     for i in $(seq 1 "$runs"); do python3 -c "$(sample_py)" "$pid" "$secs" 0 live; done | { tmp=$(mktemp); cat >"$tmp"; summarise "$tmp"; cat "$tmp" >> "${CATPET_CPU_RAW:-/dev/null}" 2>/dev/null; rm -f "$tmp"; }
     ;;
