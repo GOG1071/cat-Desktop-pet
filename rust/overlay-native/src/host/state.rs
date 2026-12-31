@@ -12,6 +12,7 @@ use smithay_client_toolkit::{
     output::OutputState,
     reexports::client::{protocol::wl_output::WlOutput, Connection, QueueHandle},
     registry::RegistryState,
+    seat::{pointer::ThemedPointer, SeatState},
     shell::{
         wlr_layer::{Anchor, KeyboardInteractivity, Layer, LayerShell, LayerSurface},
         WaylandSurface,
@@ -37,6 +38,14 @@ pub struct Surf {
 pub struct Host {
     pub registry_state: RegistryState,
     pub output_state: OutputState,
+    pub seat_state: SeatState,
+    /// The seat's pointer (with its cursor), once the seat has one.
+    pub pointer: Option<ThemedPointer>,
+    /// Last pointer position on the surface (surface px), and the engine buttons pressed on it and not yet released.
+    pub pointer_pos: (f64, f64),
+    pub held_buttons: Vec<u8>,
+    /// Top-left of the overlay in desktop px, from the last `b:` message: surface px + this = the desktop px of `d:`/`m:`/`u:`.
+    pub origin: (i32, i32),
     pub compositor: CompositorState,
     pub layer_shell: LayerShell,
     pub shm: Shm,
@@ -123,7 +132,12 @@ impl Host {
     fn handle(&mut self, cmd: Cmd) {
         let now = self.now_ms();
         match cmd {
-            Cmd::Fast(s) => self.engine.apply(&HostCmd::Fast(s), now),
+            Cmd::Fast(s) => {
+                if let Some(origin) = protocol::bounds_origin(&s) {
+                    self.origin = origin;
+                }
+                self.engine.apply(&HostCmd::Fast(s), now)
+            }
             Cmd::Config { silent, config } => {
                 if let Some(v) = config.get("maxFps").and_then(|x| x.as_u64()) {
                     if v == 0 || (10..=240).contains(&v) {
@@ -214,6 +228,7 @@ impl Host {
     }
 
     pub fn destroy_surface(&mut self) {
+        self.release_held_buttons();
         // The GPU path holds raw pointers to the wl_surface and the display: it goes first.
         self.gpu = None;
         self.surf = None;

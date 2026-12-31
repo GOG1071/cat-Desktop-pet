@@ -3,6 +3,7 @@
 mod draw;
 mod gpu;
 mod handlers;
+mod pointer;
 mod replay;
 mod state;
 
@@ -16,6 +17,7 @@ use cat_engine::World;
 use smithay_client_toolkit::{
     compositor::CompositorState,
     output::OutputState,
+    seat::SeatState,
     reexports::client::{globals::registry_queue_init, Connection},
     registry::RegistryState,
     shell::wlr_layer::LayerShell,
@@ -88,6 +90,11 @@ pub fn run() -> i32 {
     let mut host = Host {
         registry_state: RegistryState::new(&globals),
         output_state: OutputState::new(&globals, &qh),
+        seat_state: SeatState::new(&globals, &qh),
+        pointer: None,
+        pointer_pos: (0.0, 0.0),
+        held_buttons: Vec::new(),
+        origin: (0, 0),
         compositor,
         layer_shell,
         shm,

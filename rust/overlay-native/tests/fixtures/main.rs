@@ -2,6 +2,8 @@
 //! clicker (swaymsg cannot click in headless Sway: the seat has no pointer device until a virtual one is created).
 //! Run: `CATPET_CLICK=x,y,w,h cargo test -p overlay-native --test fixtures -- --exact virtual_click`
 //! x,y is the click in layout pixels, w,h the bounding box of the whole output layout. Without CATPET_CLICK the test does nothing.
+//! `CATPET_CLICK_SETTLE_MS=n` waits n ms after creating the virtual pointer, so a client watching the seat has its `wl_pointer`
+//! (the seat gains the pointer capability only while a pointer device exists) before the first motion.
 //! The click probe is `click-probe.sh` (foot with mouse reporting).
 #![cfg(target_os = "linux")]
 
@@ -34,6 +36,10 @@ fn virtual_click() {
     let qh = queue.handle();
     let mgr: ZwlrVirtualPointerManagerV1 = globals.bind(&qh, 1..=2, ()).expect("zwlr_virtual_pointer_manager_v1");
     let ptr = mgr.create_virtual_pointer(None, &qh, ());
+    queue.roundtrip(&mut App).unwrap();
+    if let Some(ms) = std::env::var("CATPET_CLICK_SETTLE_MS").ok().and_then(|v| v.parse::<u64>().ok()) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
     let mut t = 0u32;
     let mut tick = || {
         t += 20;

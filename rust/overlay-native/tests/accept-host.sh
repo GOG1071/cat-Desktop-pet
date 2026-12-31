@@ -30,4 +30,8 @@ export CATPET_BIN="$bin" CATPET_CLICK_BIN="$click" CATPET_FIXTURES="$here/fixtur
 bash "$repo/tools/sway-headless/run.sh" --output 1920x1080 --output 1280x720 -- bash "$here/fixtures/smoke.sh"
 rc=$?
 [ $rc = 0 ] || fail "smoke exited $rc"
+
+echo "== headless Sway: a click on the yarn reaches the engine"
+bash "$repo/tools/sway-headless/run.sh" --output 1920x1080 -- bash "$here/fixtures/yarn-click.sh"
+[ $? = 0 ] || fail "yarn-click"
 echo "ACCEPT-HOST OK"
