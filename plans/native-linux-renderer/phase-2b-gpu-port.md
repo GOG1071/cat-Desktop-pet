@@ -61,3 +61,29 @@ GPU path initialised, `ready` sent, layer listed by `hyprctl layers`; 2 cats at 
 ## Test seams added
 
 `CATPET_RENDERER=cpu|auto|gpu`, `CATPET_TEST_WINDOW=x,y,w,h` (logged, test only).
+
+## Results: native melt (branch `perf/native-melt`)
+
+Same bench, same machine (RTX 4070 SUPER, i5-14600KF, load average 2.7-4.9 from other sessions), 8 cats, 3840x2160, px 1.6, 60 fps, 60 s after 5 s warm-up, offscreen. Base = `823805e`, interleaved runs.
+
+| Run | Base CPU % | New CPU % | New scene build p50 / p95 |
+|---|---|---|---|
+| 1 | 49.7 (load 3.0) | 35.3 (load 4.9) | 4.31 / 5.35 ms |
+| 2 | 45.8 (load 3.5) | 30.9 (load 2.7) | 4.31 / 5.47 ms |
+| 3 | 48.3 (load 2.7) | 30.6 (load 3.6) | 4.29 / 5.29 ms |
+
+Base scene build was 6.9 / 7.7 ms. **The 40% bar is met (30.6-35.3%).** Run 1 had a 4.8% second thread (driver); an earlier base run on a busier machine read 70.7% with a 24% driver thread, which is outside this code.
+
+Stage timers (per frame, 8 cats, geometry only, `--build-only`, timers removed again): melt 3.65 -> 1.63 ms, rims 1.66 -> 1.39, join of the part fields 0.74 -> about 0.2, shadow 0.51 -> 0.52 (unchanged), traces 0.50 -> 0.51 (unchanged). Geometry-only CPU 42.2% -> 26.5-27.2%.
+
+What changed:
+
+- `render/melt.rs`: the inner loop of `melt` evaluates all 24 (or 48) sampled directions for 16 cells at once, f32, AVX2 behind `is_x86_feature_detected`; other CPUs keep the scalar hill climb (`melt_scalar`). Rows are also cut to the circle round the hull before any cell is read. 8 lanes x 2 vectors beat 4 lanes (3.28 ms), 4 lanes x 2 (2.52 ms) and 4 vectors (worse, spills).
+- The part fields are joined and the tail blended with branch-free f32 loops (AVX2 build of the same code); the ear-tip blend only visits the 12-unit box round each tip.
+- `rims`: the slice and depth sums are skipped for a point whose `smooth(deep, 0.8, 2.6)` is exactly 0 (same result, fewer evaluations).
+
+Not bit-identical to the scalar code: the vector melt takes the global best direction, the scalar one climbs from the best compass direction and can stop on a lower local peak. A parity run (f64 version against the scalar code, 600M cell visits) differed in about 0.01% of cells, all inside the shape (field value below -1.2), by up to 2.4 units in the deepest. Goldens are unchanged to the printed digits: tiny-skia 0.026% / 0.428%, vello 0.035% / 0.533%, 0 outside tolerance, worst alpha IoU 1.0000, no tolerance touched. `behaviour_trace` and `contract_test` pass.
+
+Tried and dropped: a convex-hull envelope per row (the rows are about 18 cells, building it costs as much as the brute force), gathers around the best compass direction (no cheaper than all directions).
+
+Not tested: a presented 4K surface and the compositor, a CPU without AVX2 (the scalar path is the old code but was not run in the bench), aarch64.

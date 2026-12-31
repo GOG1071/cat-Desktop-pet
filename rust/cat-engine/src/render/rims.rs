@@ -54,6 +54,13 @@ impl Rig {
                     nx[i] = (dy / l) as f32;
                     ny[i] = (-dx / l) as f32;
                     let (u, v) = (p[i * 2], p[i * 2 + 1]);
+                    // `deep` at or below 0.8 zeroes the whole product (`smooth(deep, 0.8, 2.6)` is exactly 0), so the
+                    // slice and depth sums below are skipped for the points on or near the silhouette
+                    let gi = |t: f64, hi: usize| clamp(js_round(t), 0.0, hi as f64 - 1.0) as usize;
+                    let deep = -(self.grid.sum[gi((v - d.gy) / d.gs, d.gh) * d.gw + gi((u - d.gx) / d.gs, d.gw)] as f64);
+                    if deep <= 0.8 {
+                        continue;
+                    }
                     let (mut w, mut ws) = (0.0, 0.0);
                     for k in ch.a..=ch.b {
                         let s = &self.sl[k];
@@ -71,8 +78,6 @@ impl Rig {
                     }
                     w /= ws;
                     let dd = self.depth_at(u + nx[i] as f64 * 0.6, v + ny[i] as f64 * 0.6, skip);
-                    let gi = |t: f64, hi: usize| clamp(js_round(t), 0.0, hi as f64 - 1.0) as usize;
-                    let deep = -(self.grid.sum[gi((v - d.gy) / d.gs, d.gh) * d.gw + gi((u - d.gx) / d.gs, d.gw)] as f64);
                     if dd > -1e8 && dd < w + 0.4 {
                         let tipk = match tip {
                             Some(t) => 1.0 - smooth((u - t.x).hypot(v - t.y), 7.0, 15.0),

@@ -2,6 +2,8 @@
 //! outline is traced around the result as one smooth curve. Fields are f32 like the JS `Float32Array`s.
 
 use super::canvas::Cx;
+#[path = "melt.rs"]
+mod simd;
 use super::math::*;
 use super::skeleton::Skel;
 use super::volumes::*;
@@ -75,6 +77,59 @@ impl Rig {
 
     /// Distance to the hull of slices a and b, melted into `f`: k = 0 plain union, else the width of the melt.
     fn melt(&self, f: &mut [f32], a: usize, b: usize, step: usize, k: f64, inset: f64) {
+        let Dims { gw, gh, gx, gy, gs } = self.grid.d;
+        let (o1, o2) = (a * NDIR, b * NDIR);
+        let nj = NDIR / step;
+        let (mut c, mut s, mut h) = ([0.0f64; NDIR], [0.0f64; NDIR], [0.0f64; NDIR]);
+        for jj in 0..nj {
+            let j = jj * step;
+            c[jj] = self.cs[j];
+            s[jj] = self.sn[j];
+            h[jj] = self.hh[o1 + j].max(self.hh[o2 + j]) - inset;
+        }
+        let lo = |t: f64| t.max(0.0) as i64;
+        let x0 = lo(((-h[nj / 2] - PAD - gx) / gs).floor());
+        let x1 = (gw as i64 - 1).min(((h[0] + PAD - gx) / gs).ceil() as i64);
+        let y0 = lo(((-h[nj * 3 / 4] - PAD - gy) / gs).floor());
+        let y1 = (gh as i64 - 1).min(((h[nj / 4] + PAD - gy) / gs).ceil() as i64);
+        let (sa, sb) = (&self.sl[a], &self.sl[b]);
+        let (mx, my) = ((sa.cu + sb.cu) / 2.0, (sa.cv + sb.cv) / 2.0);
+        let far = (sa.quu.max(sa.qvv) + sa.quv.abs()).sqrt().max((sb.quu.max(sb.qvv) + sb.quv.abs()).sqrt()) + (sa.cu - sb.cu).hypot(sa.cv - sb.cv) / 2.0 - inset;
+        if !simd::available() {
+            return self.melt_scalar(f, a, b, step, k, inset);
+        }
+        // no cell farther than `reach` from the hull's circle is ever touched
+        let reach = far + PAD;
+        if reach < 0.0 {
+            return;
+        }
+        let (mut av, mut c32) = ([0.0f32; NDIR], [0.0f32; NDIR]);
+        for jj in 0..nj {
+            c32[jj] = c[jj] as f32;
+        }
+        for y in y0..=y1 {
+            let vv = gy + y as f64 * gs;
+            let dv = (vv - my) * (vv - my);
+            let rest = reach * reach - dv;
+            if rest < 0.0 {
+                continue;
+            }
+            let w = rest.sqrt();
+            let xa = lo(((mx - w - gx) / gs).floor() - 1.0).max(x0);
+            let xb = (((mx + w - gx) / gs).ceil() as i64 + 1).min(x1);
+            if xa > xb {
+                continue;
+            }
+            for jj in 0..nj {
+                av[jj] = (vv * s[jj] - h[jj]) as f32;
+            }
+            let r = simd::Row { c: &c32[..nj], a: &av[..nj], coarse: NDIR / 8 / step, k: k as f32, far: far as f32, mx: mx as f32, dv: dv as f32, pad: PAD as f32, gx: gx as f32, gs: gs as f32 };
+            simd::row(&r, &mut f[y as usize * gw..(y as usize + 1) * gw], xa as usize, xb as usize);
+        }
+    }
+
+    /// The scalar `melt` (hill climb from the best compass direction), used where AVX2 is missing.
+    fn melt_scalar(&self, f: &mut [f32], a: usize, b: usize, step: usize, k: f64, inset: f64) {
         let Dims { gw, gh, gx, gy, gs } = self.grid.d;
         let (o1, o2, c8) = (a * NDIR, b * NDIR, NDIR / 8);
         let mut h = [0.0f64; NDIR];
@@ -322,36 +377,38 @@ impl Rig {
             }
         }
         let g = &mut self.grid;
-        for q in 0..n {
-            let b = g.field[0][q] as f64;
-            let mut c = smin(b, g.field[6][q] as f64, 4.0);
-            for p in 1..=4 {
-                let t = smin(b, g.field[p][q] as f64, kl);
-                if t < c {
-                    c = t;
-                }
-            }
-            let (el, er, sku) = (g.field[7][q] as f64, g.field[8][q] as f64, g.field[6][q] as f64);
-            g.sum[q] = c.min(smin(sku, el.min(er), 2.0)) as f32;
+        {
+            let fl = &g.field;
+            simd::join(&mut g.sum[..n], [&fl[0], &fl[1], &fl[2], &fl[3], &fl[4], &fl[5], &fl[6], &fl[7], &fl[8]], kl as f32);
         }
         // round off every remaining corner, except the tips of the ears
         g.sharp[..n].copy_from_slice(&g.sum[..n]);
         Self::soften(d, &mut g.sum, &mut tmp, times(1.7), None);
         let (tl, tr) = (project(sk.ear_l.tip), project(sk.ear_r.tip));
-        let mut q = 0;
-        for y in 0..d.gh {
-            for x in 0..d.gw {
-                let (u, vv) = (d.gx + x as f64 * d.gs, d.gy + y as f64 * d.gs);
-                let (a, b) = ((u - tl.x) * (u - tl.x) + (vv - tl.y) * (vv - tl.y), (u - tr.x) * (u - tr.x) + (vv - tr.y) * (vv - tr.y));
-                let dd = if a < b { a } else { b };
-                let mut s = g.sum[q] as f64;
-                if dd < 144.0 {
-                    s = mix(g.sharp[q] as f64, s, smooth(dd.sqrt(), 4.0, 12.0));
+        // only the cells within 12 of a tip keep some of the sharp field
+        let around = |t: P2| -> [usize; 4] {
+            let c = |v: f64, hi: usize| v.max(0.0).min(hi as f64) as usize;
+            [c(((t.x - 12.0 - d.gx) / d.gs).floor(), d.gw - 1), c(((t.y - 12.0 - d.gy) / d.gs).floor(), d.gh - 1), c(((t.x + 12.0 - d.gx) / d.gs).ceil(), d.gw - 1), c(((t.y + 12.0 - d.gy) / d.gs).ceil(), d.gh - 1)]
+        };
+        let (bl, br) = (around(tl), around(tr));
+        for (i, b) in [bl, br].iter().enumerate() {
+            for y in b[1]..=b[3] {
+                for x in b[0]..=b[2] {
+                    // a cell in both boxes is done with the first
+                    if i == 1 && (bl[0]..=bl[2]).contains(&x) && (bl[1]..=bl[3]).contains(&y) {
+                        continue;
+                    }
+                    let q = y * d.gw + x;
+                    let (u, vv) = (d.gx + x as f64 * d.gs, d.gy + y as f64 * d.gs);
+                    let (a, b2) = ((u - tl.x) * (u - tl.x) + (vv - tl.y) * (vv - tl.y), (u - tr.x) * (u - tr.x) + (vv - tr.y) * (vv - tr.y));
+                    let dd = if a < b2 { a } else { b2 };
+                    if dd < 144.0 {
+                        g.sum[q] = mix(g.sharp[q] as f64, g.sum[q] as f64, smooth(dd.sqrt(), 4.0, 12.0)) as f32;
+                    }
                 }
-                g.sum[q] = smin(s, g.field[5][q] as f64, 5.0) as f32;
-                q += 1;
             }
         }
+        simd::add_tail(&mut g.sum[..n], &g.field[5][..n]);
         Self::soften(d, &mut g.sum, &mut tmp, 1, None);
         g.tmp = tmp;
     }
