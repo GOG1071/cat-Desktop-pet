@@ -22,7 +22,9 @@ import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Display
+import android.view.Surface
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.preference.PreferenceManager
@@ -50,6 +52,9 @@ class PetService : Service() {
     private var audio = 0L
     private var sound: SoundOut? = null
     private var windows: OverlayWindows? = null
+    /** The draw path in force: tuning `renderer`, or `cpu` after the hardware canvas failed. */
+    private var renderer = ""
+    private var canvas: CanvasReplayer? = null
     private var loop: FrameLoop? = null
     private var governor: FrameGovernor? = null
     private var density = 1f
@@ -137,11 +142,13 @@ class PetService : Service() {
         if (engine != 0L) return
         check(Settings.canDrawOverlays(this)) { "the overlay permission is off" }
         tuning = assets.open(Tuning.ASSET).use { Tuning.parse(it.reader().readText()) }
+        renderer = tuning.renderer
         val (w, h, d) = screen()
         density = d
         audio = runCatching { NativeEngine.nativeAudioCreate(SoundOut.SAMPLE_RATE) }
             .onFailure { CatLog.error("audio: nativeAudioCreate failed", it) }.getOrDefault(0L)
         engine = NativeEngine.nativeCreate(SystemClock.elapsedRealtime(), configJson(), w, h, d)
+        canvas = if (renderer == "auto" || renderer == "canvas") CanvasReplayer(engine) else null
         windows = OverlayWindows(
             this, handler, tuning, d,
             touch = ::onTouch, onDoubleTap = ::startPlay, onPlayTouch = ::resetPlayIdle, onPlayStopped = ::playStopped,
@@ -190,7 +197,7 @@ class PetService : Service() {
     private fun shutdown() {
         loop?.stop(); loop = null; governor = null
         handler.removeCallbacks(playIdle)
-        windows?.removeAll(); windows = null
+        windows?.removeAll(); windows = null; canvas = null
         sound?.stop(); sound = null
         if (engine != 0L) runCatching { NativeEngine.nativeDestroy(engine) }.onFailure { CatLog.error("destroy failed", it) }
         if (audio != 0L) runCatching { NativeEngine.nativeAudioDestroy(audio) }.onFailure { CatLog.error("audio destroy failed", it) }
@@ -210,7 +217,7 @@ class PetService : Service() {
             check(n in 0..MAX_WINDOWS) { "nativeStep returned $n window records" }
             ws.sync(records, n)
             var drew = false
-            ws.forEachReady { id, surface, left, top -> if (NativeEngine.nativeRender(e, id, surface, left, top)) drew = true }
+            ws.forEachReady { id, surface, left, top, gen -> if (drawWindow(e, id, surface, left, top, gen)) drew = true }
             frames++
             if (frames % 30L == 0L) CatLog.line("frame n=$frames")
             if (com.catcursorpet.app.BuildConfig.DEBUG && nowMs - lastProbeMs >= 1000) {
@@ -221,6 +228,21 @@ class PetService : Service() {
         } catch (t: Throwable) {
             fail(t)
             return false
+        }
+    }
+
+    /** Draws one window on the hardware canvas, or through the engine's own CPU/GPU path; true when it drew. */
+    private fun drawWindow(e: Long, id: Int, surface: Surface, left: Int, top: Int, gen: Int): Boolean {
+        val c = canvas ?: return NativeEngine.nativeRender(e, id, surface, left, top)
+        return try {
+            c.draw(surface, id, left, top, gen)
+        } catch (u: CanvasUnavailable) {
+            // Not silent: the reason is in logcat in release builds too. The engine redraws every window on the CPU path.
+            Log.w("catpet", "catpet: hardware canvas unavailable, drawing with the CPU path: ${u.message}", u)
+            canvas = null
+            renderer = "cpu"
+            NativeEngine.nativeConfig(e, """{"renderer":"cpu"}""")
+            NativeEngine.nativeRender(e, id, surface, left, top)
         }
     }
 
@@ -322,7 +344,7 @@ class PetService : Service() {
 
     private fun configJson() = SettingsMapping.toJson(
         prefs.all, tuning.maxExtraCats,
-        mapOf("renderScaleCap" to (governor?.scaleCap ?: tuning.renderScaleCap.toDouble()), "followReleaseMs" to tuning.followReleaseMs, "renderer" to tuning.renderer),
+        mapOf("renderScaleCap" to (governor?.scaleCap ?: tuning.renderScaleCap.toDouble()), "followReleaseMs" to tuning.followReleaseMs, "renderer" to renderer),
     )
 
     @Suppress("DEPRECATION")

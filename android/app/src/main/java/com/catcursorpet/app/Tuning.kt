@@ -11,7 +11,7 @@ data class Tuning(
     val batterySaverFps: Int,
     val frameBudgetMs: Float,
     val renderScaleCap: Float,
-    /** `auto`, `gpu` or `cpu`: the engine's draw path (vello on Vulkan, tiny-skia, or Vulkan with a CPU fallback). */
+    /** `auto` (= `canvas`), `canvas` (Android hardware canvas, CPU fallback if it cannot lock), `gpu` (vello on Vulkan) or `cpu` (tiny-skia). */
     val renderer: String,
     val maxExtraCats: Int,
 ) {

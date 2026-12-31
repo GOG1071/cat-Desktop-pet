@@ -23,6 +23,11 @@ object NativeEngine {
     external fun nativeVisible(h: Long, on: Boolean)
     external fun nativeStep(h: Long, dtMs: Double, nowMs: Double, out: FloatArray): Int
     external fun nativeRender(h: Long, id: Int, surface: Surface, leftPx: Int, topPx: Int): Boolean
+    /**
+     * The hardware-canvas path: fills [out] with the display list of window [id] (`canvas_dl.rs`). Returns the floats written,
+     * 0 when nothing changed since the last frame of this window and [surfaceKey], or `-n` when [out] is too small (`n` needed).
+     */
+    external fun nativeRecord(h: Long, id: Int, leftPx: Int, topPx: Int, surfaceKey: Int, out: FloatArray): Int
     external fun nativeProbe(h: Long): String
     external fun nativeAudioCreate(sampleRate: Int): Long
     external fun nativeAudioRender(a: Long, out: FloatArray)

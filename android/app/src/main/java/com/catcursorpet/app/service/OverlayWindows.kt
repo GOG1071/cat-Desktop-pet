@@ -59,6 +59,8 @@ class OverlayWindows(
         val classifier: GestureClassifier,
     ) {
         @Volatile var ready = false
+        /** Bumped on every new or changed Surface; the engine redraws a window whose value differs. */
+        @Volatile var gen = 0
         var longPress: Runnable? = null
         var lastX = 0f
         var lastY = 0f
@@ -87,10 +89,10 @@ class OverlayWindows(
         if (windowCount != before) CatLog.line("windows n=$windowCount")
     }
 
-    /** Calls [draw] for every window whose surface exists, with the window's left/top in screen px. */
-    fun forEachReady(draw: (id: Int, surface: Surface, left: Int, top: Int) -> Unit) {
+    /** Calls [draw] for every window whose surface exists, with the window's left/top in screen px and its surface generation. */
+    fun forEachReady(draw: (id: Int, surface: Surface, left: Int, top: Int, gen: Int) -> Unit) {
         for (w in windows.values) {
-            if (w.ready && w.surfaceView.holder.surface.isValid) draw(w.id, w.surfaceView.holder.surface, w.lp.x, w.lp.y)
+            if (w.ready && w.surfaceView.holder.surface.isValid) draw(w.id, w.surfaceView.holder.surface, w.lp.x, w.lp.y, w.gen)
         }
     }
 
@@ -198,8 +200,8 @@ class OverlayWindows(
         val target = if (id % 2 == 0) Target.CAT else Target.YARN
         val win = Win(id, root, sv, baseParams(w, h).apply { gravity = Gravity.TOP or Gravity.START }, classifier(target))
         sv.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) { win.ready = true }
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { win.ready = true }
+            override fun surfaceCreated(holder: SurfaceHolder) { win.gen++; win.ready = true }
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { win.gen++; win.ready = true }
             override fun surfaceDestroyed(holder: SurfaceHolder) { win.ready = false }
         })
         root.setOnTouchListener { _, e -> onWindowEvent(win, e); true }
