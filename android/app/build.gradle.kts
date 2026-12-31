@@ -24,7 +24,22 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    // R8 is on for release; proguard-rules.pro keeps NativeEngine and its external methods (JNI looks them up by name).
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("jniLibs").get().asFile)
+}
+
+dependencies {
+    implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("androidx.preference:preference:1.2.1")
+    testImplementation("junit:junit:4.13.2")
 }
 
 // Builds libcat_engine_android.so for both ABIs into build/jniLibs/<abi>/ (A1). Cargo runs through

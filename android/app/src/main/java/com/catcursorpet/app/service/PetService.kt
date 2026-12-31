@@ -1,0 +1,338 @@
+package com.catcursorpet.app.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.hardware.display.DisplayManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.DisplayMetrics
+import android.view.Display
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.preference.PreferenceManager
+import com.catcursorpet.app.R
+import com.catcursorpet.app.SettingsMapping
+import com.catcursorpet.app.Tuning
+import com.catcursorpet.app.engine.NativeEngine
+import com.catcursorpet.app.gesture.Kind
+import com.catcursorpet.app.gesture.Target
+import com.catcursorpet.app.ui.MainActivity
+
+/**
+ * The `specialUse` foreground service that owns the engine, the windows, the frame loop and the sound (contract A5).
+ * Intents arrive on the main thread and are forwarded to ONE render thread: every engine call (`h`), every window
+ * and every Choreographer callback lives there (contract A2).
+ */
+class PetService : Service() {
+    private lateinit var thread: HandlerThread
+    private lateinit var handler: Handler
+    private lateinit var prefs: SharedPreferences
+    private lateinit var tuning: Tuning
+
+    // Render-thread state.
+    private var engine = 0L
+    private var audio = 0L
+    private var sound: SoundOut? = null
+    private var windows: OverlayWindows? = null
+    private var loop: FrameLoop? = null
+    private var density = 1f
+    private var hidden = false
+    private var screenOn = true
+    private var frames = 0L
+    private var lastProbeMs = 0L
+    private val records = FloatArray(MAX_WINDOWS * NativeEngine.RECORD_FLOATS)
+    private val playIdle = Runnable { windows?.stopPlay(notify = true) }
+
+    @Volatile private var hiddenForNotification = false
+
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        handler.post { applyConfig() }
+    }
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> { screenOn = false; updateActive() }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> { screenOn = true; updateActive() }
+                PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> applyFps()
+            }
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        thread = HandlerThread("catpet-render").also { it.start() }
+        handler = Handler(thread.looper)
+        prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        val channel = NotificationChannel(CHANNEL, getString(R.string.notif_title), NotificationManager.IMPORTANCE_LOW)
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action ?: ACTION_START
+        if (action == ACTION_START) {
+            // startForegroundService() demands startForeground() within seconds, so it comes before the engine starts.
+            enterForeground(notification(hiddenForNotification))
+        }
+        handler.post { handle(action) }
+        return START_NOT_STICKY
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        handler.post { resize() }
+    }
+
+    override fun onDestroy() {
+        handler.post { shutdown() }
+        thread.quitSafely()
+        super.onDestroy()
+    }
+
+    // ---- render thread --------------------------------------------------------------------------------------------
+
+    private fun handle(action: String) {
+        try {
+            when (action) {
+                ACTION_START -> start()
+                ACTION_PLAY -> if (engine != 0L && !hidden) startPlay()
+                ACTION_TOGGLE_HIDE -> if (engine != 0L) setHidden(!hidden)
+                ACTION_STOP -> stop()
+                else -> error("unknown action '$action'")
+            }
+        } catch (t: Throwable) {
+            fail(t)
+        }
+    }
+
+    private fun start() {
+        if (engine != 0L) return
+        check(Settings.canDrawOverlays(this)) { "the overlay permission is off" }
+        tuning = assets.open(Tuning.ASSET).use { Tuning.parse(it.reader().readText()) }
+        val (w, h, d) = screen()
+        density = d
+        audio = runCatching { NativeEngine.nativeAudioCreate(SoundOut.SAMPLE_RATE) }
+            .onFailure { CatLog.error("audio: nativeAudioCreate failed", it) }.getOrDefault(0L)
+        engine = NativeEngine.nativeCreate(SystemClock.elapsedRealtime(), configJson(), w, h, d)
+        windows = OverlayWindows(
+            this, handler, tuning, d,
+            touch = ::onTouch, onDoubleTap = ::startPlay, onPlayTouch = ::resetPlayIdle, onPlayStopped = ::playStopped,
+        )
+        loop = FrameLoop(::onFrame)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }
+        ContextCompat.registerReceiver(this, receiver, filter, null, handler, ContextCompat.RECEIVER_NOT_EXPORTED)
+        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        screenOn = getSystemService(PowerManager::class.java).isInteractive
+        hidden = false; hiddenForNotification = false
+        PetState.set(running = true, soundUnavailable = false)
+        CatLog.line("resize w=$w h=$h")
+        applyFps()
+        updateActive()
+    }
+
+    private fun stop() {
+        shutdown()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    /** An engine error (A2): remove the windows, show the PACK step 14 notification, stop. */
+    private fun fail(t: Throwable) {
+        CatLog.error("engine failed", t)
+        shutdown()
+        val reason = t.message ?: t.javaClass.simpleName
+        val n = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_cat)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.notif_error, reason))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(getString(R.string.notif_error, reason)))
+            .setContentIntent(openApp())
+            .setAutoCancel(true)
+            .build()
+        stopForeground(STOP_FOREGROUND_DETACH)
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, n)
+        stopSelf()
+    }
+
+    private fun shutdown() {
+        loop?.stop(); loop = null
+        handler.removeCallbacks(playIdle)
+        windows?.removeAll(); windows = null
+        sound?.stop(); sound = null
+        if (engine != 0L) runCatching { NativeEngine.nativeDestroy(engine) }.onFailure { CatLog.error("destroy failed", it) }
+        if (audio != 0L) runCatching { NativeEngine.nativeAudioDestroy(audio) }.onFailure { CatLog.error("audio destroy failed", it) }
+        engine = 0L; audio = 0L
+        prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        runCatching { unregisterReceiver(receiver) }
+        PetState.set(running = false)
+    }
+
+    private fun onFrame(nowMs: Double, dtMs: Double) {
+        try {
+            val e = engine
+            val ws = windows ?: return
+            val n = NativeEngine.nativeStep(e, dtMs, nowMs, records)
+            check(n in 0..MAX_WINDOWS) { "nativeStep returned $n window records" }
+            ws.sync(records, n)
+            ws.forEachReady { id, surface, left, top -> NativeEngine.nativeRender(e, id, surface, left, top) }
+            frames++
+            if (frames % 30L == 0L) CatLog.line("frame n=$frames")
+            if (com.catcursorpet.app.BuildConfig.DEBUG && nowMs - lastProbeMs >= 1000) {
+                lastProbeMs = nowMs.toLong()
+                CatLog.line("probe ${NativeEngine.nativeProbe(e)}")
+            }
+        } catch (t: Throwable) {
+            fail(t)
+        }
+    }
+
+    private fun onTouch(kind: Kind, x: Float, y: Float, target: Target) {
+        if (kind != Kind.MOVE) CatLog.line("touch kind=${kind.name} target=${target.name}")
+        NativeEngine.nativeTouch(engine, kind.code, x, y, target.code, SystemClock.uptimeMillis().toDouble())
+    }
+
+    private fun startPlay() {
+        val ws = windows ?: return
+        if (hidden) return
+        ws.startPlay()
+        CatLog.line("mode play=1")
+        resetPlayIdle()
+    }
+
+    private fun resetPlayIdle() {
+        handler.removeCallbacks(playIdle)
+        if (windows?.playing == true) handler.postDelayed(playIdle, tuning.playIdleMs)
+    }
+
+    private fun playStopped() {
+        handler.removeCallbacks(playIdle)
+        CatLog.line("mode play=0")
+    }
+
+    private fun setHidden(on: Boolean) {
+        hidden = on
+        hiddenForNotification = on
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(on))
+        if (on) windows?.removeAll()
+        handler.removeCallbacks(playIdle)
+        updateActive()
+    }
+
+    /** Frame loop and visibility follow "not hidden and screen on" (A5). */
+    private fun updateActive() {
+        val active = !hidden && screenOn
+        NativeEngine.nativeVisible(engine, active)
+        if (active) {
+            loop?.start()
+            if (sound == null && audio != 0L) startSound()
+        } else {
+            loop?.stop()
+            sound?.stop(); sound = null
+            if (hidden) windows?.removeAll()
+        }
+    }
+
+    private fun startSound() {
+        val s = SoundOut(audio)
+        if (s.start()) sound = s else PetState.set(soundUnavailable = true)
+    }
+
+    private fun applyConfig() {
+        if (engine == 0L) return
+        try {
+            NativeEngine.nativeConfig(engine, configJson())
+            applyFps()
+        } catch (t: Throwable) {
+            fail(t)
+        }
+    }
+
+    private fun applyFps() {
+        val user = (prefs.getString(SettingsMapping.MAX_FPS, SettingsMapping.DEFAULT_FPS) ?: SettingsMapping.DEFAULT_FPS).toInt()
+        val saver = getSystemService(PowerManager::class.java).isPowerSaveMode
+        loop?.fps = if (saver) minOf(user, tuning.batterySaverFps) else user
+    }
+
+    private fun resize() {
+        if (engine == 0L) return
+        try {
+            val (w, h, d) = screen()
+            density = d
+            NativeEngine.nativeResize(engine, w, h, d)
+            CatLog.line("resize w=$w h=$h")
+        } catch (t: Throwable) {
+            fail(t)
+        }
+    }
+
+    private fun configJson() = SettingsMapping.toJson(
+        prefs.all, tuning.maxExtraCats,
+        mapOf("renderScaleCap" to tuning.renderScaleCap.toDouble(), "followReleaseMs" to tuning.followReleaseMs),
+    )
+
+    @Suppress("DEPRECATION")
+    private fun screen(): Triple<Int, Int, Float> {
+        val dm = DisplayMetrics()
+        getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).getRealMetrics(dm)
+        return Triple(dm.widthPixels, dm.heightPixels, dm.density)
+    }
+
+    // ---- notification ---------------------------------------------------------------------------------------------
+
+    private fun enterForeground(n: Notification) {
+        if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(NOTIFICATION_ID, n)
+    }
+
+    private fun notification(isHidden: Boolean): Notification = NotificationCompat.Builder(this, CHANNEL)
+        .setSmallIcon(R.drawable.ic_cat)
+        .setContentTitle(getString(R.string.notif_title))
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setContentIntent(openApp())
+        .addAction(0, getString(R.string.notif_play), actionIntent(ACTION_PLAY))
+        .addAction(0, getString(if (isHidden) R.string.notif_show else R.string.notif_hide), actionIntent(ACTION_TOGGLE_HIDE))
+        .addAction(0, getString(R.string.notif_stop), actionIntent(ACTION_STOP))
+        .build()
+
+    private fun actionIntent(action: String): PendingIntent = PendingIntent.getService(
+        this, action.hashCode(), Intent(this, PetService::class.java).setAction(action),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun openApp(): PendingIntent = PendingIntent.getActivity(
+        this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    companion object {
+        const val ACTION_START = "com.catcursorpet.app.action.START"
+        const val ACTION_PLAY = "com.catcursorpet.app.action.PLAY"
+        const val ACTION_TOGGLE_HIDE = "com.catcursorpet.app.action.TOGGLE_HIDE"
+        const val ACTION_STOP = "com.catcursorpet.app.action.STOP"
+
+        private const val CHANNEL = "pet"
+        private const val NOTIFICATION_ID = 1
+        /** 4 cats (main + 3 extras at most, A8) x (cat window + yarn window). */
+        private const val MAX_WINDOWS = 8
+    }
+}
