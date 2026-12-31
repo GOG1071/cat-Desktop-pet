@@ -60,8 +60,8 @@ pub const CAT_BOX: [f64; 4];      // cat damage box at scale 1 relative to the g
                                   // phase 1 (C4.5) + 4 px, never below the JS catBox -130,-180,130,88 (see tests/golden/extents.json)
 pub struct Pose { /* mirrors www/engine/pose.js rest(): root, pelvis, chest, head, earL/R, legFL/FR/BL/BR, tail, eyes, mouth, spinner, shadow, fx;
                     serde camelCase, legs renamed explicitly to pose.js's legFL/legFR/legBL/legBR; Pose::rest() == pose.js rest(), both checked by contract_test */ }
-pub struct DrawOpts { pub coat: String, pub scale: f64, pub px: f64, pub outline: bool, pub shadow: bool,
-                      pub bones: bool, pub fx: Fx }                            // opts of draw(ctx,pose,opts), rig.js:1701
+pub struct DrawOpts { pub x: f64, pub y: f64 /* ground point, surface CSS px */, pub view: Rect /* [0,0,W,H], bubble clamp */, pub coat: String, pub scale: f64, pub px: f64, pub outline: bool, pub shadow: bool,
+                      pub bones: bool, pub fx: Fx }                            // opts of draw(ctx,pose,opts), rig.js:1701, as drawPet passes them (pet-app.js:1094-1103)
 pub type Fx = bool;               // opts.fx !== false (rig.js:1701): only switches the effect layers; strengths are Pose::fx
 pub struct YarnView { pub x: f64, pub y: f64, pub z: f64, pub r: f64, pub m: [f64; 9] /* spin MATRIX b.m, row-major (the JS keeps no quaternion) */,
                       pub tail: Vec<(f64, f64)> /* (x, z) floor points */ }   // what yarn.draw reads, pet-app.js:307-376; colours are constants of the drawing
