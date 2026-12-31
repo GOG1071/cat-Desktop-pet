@@ -76,7 +76,12 @@ object SettingsMapping {
         )
     }
 
-    fun toJson(prefs: Map<String, *>, maxExtraCats: Int): String = JSONObject(toConfig(prefs, maxExtraCats)).toString()
+    /**
+     * The JSON for `nativeCreate` / `nativeConfig`: the A6 keys plus [tuning] (`renderScaleCap` and `followReleaseMs`
+     * from tuning.json, which the engine requires; `nativeCreate` throws without them).
+     */
+    fun toJson(prefs: Map<String, *>, maxExtraCats: Int, tuning: Map<String, Any>): String =
+        JSONObject(toConfig(prefs, maxExtraCats) + tuning).toString()
 
     private fun str(p: Map<String, *>, k: String, d: String): String = when (val v = p[k]) {
         null -> d

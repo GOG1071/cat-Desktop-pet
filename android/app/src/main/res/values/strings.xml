@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every user-visible word is copied from docs/review/android-overlay-pet/PACK.md (D9, "What the user sees and does"
+     and the two wireframes); none is invented here. -->
+<resources>
+    <string name="app_name">Cat Cursor Pet</string>
+
+    <!-- Step 2 and 3: permission card -->
+    <string name="card_title">Let the cats walk over your apps</string>
+    <string name="card_text">Cat Cursor Pet needs \"Display over other apps\" to show cats on top of other apps.</string>
+    <string name="card_still_off">The switch is still off.</string>
+    <string name="card_allow">Allow</string>
+
+    <!-- Step 9, 4 -->
+    <string name="start_cats">Start cats</string>
+    <string name="stop_cats">Stop cats</string>
+    <string name="no_notifications_note">Without notifications you stop the cats here, not from the notification shade.</string>
+
+    <!-- Step 5, 7, 14: notification and play chip -->
+    <string name="notif_title">Cats are out</string>
+    <string name="notif_play">Play</string>
+    <string name="notif_hide">Hide</string>
+    <string name="notif_show">Show</string>
+    <string name="notif_stop">Stop</string>
+    <string name="stop_playing">Stop playing</string>
+    <string name="notif_error">Cats stopped: %1$s. Open the app to start again.</string>
+
+    <!-- Step 12 and the settings wireframe -->
+    <string name="cat_category">Cat</string>
+    <string name="coat">Coat</string>
+    <string name="size">Size</string>
+    <string name="behaviour">Behaviour</string>
+    <string name="behaviour_roam">Roam</string>
+    <string name="behaviour_follow">Follow</string>
+    <string name="behaviour_sleep">Sleep</string>
+    <string name="extra_cats">Extra cats</string>
+    <string name="extra_cats_add">+1</string>
+    <string name="extra_cats_clear">Clear</string>
+    <string name="yarn_ball">Yarn ball</string>
+    <string name="react_to_taps">React to taps</string>
+    <string name="sound_category">Sound</string>
+    <string name="sound">Sound</string>
+    <string name="volume">Volume</string>
+    <string name="look_category">Look and battery</string>
+    <string name="outline">Outline</string>
+    <string name="shadow">Shadow</string>
+    <string name="frame_rate">Frame rate</string>
+    <string name="desktop_only_note">Desktop-only settings (renderer, monitor, hotkeys, cursor offset, VRM pet) are not shown.</string>
+
+    <!-- Step 13 -->
+    <string name="sound_unavailable">Sound unavailable on this phone</string>
+
+    <string-array name="size_values">
+        <item>0.35</item>
+        <item>0.5</item>
+        <item>0.65</item>
+        <item>0.85</item>
+        <item>1</item>
+    </string-array>
+    <string-array name="behaviour_entries">
+        <item>@string/behaviour_roam</item>
+        <item>@string/behaviour_follow</item>
+        <item>@string/behaviour_sleep</item>
+    </string-array>
+    <string-array name="behaviour_values">
+        <item>roam</item>
+        <item>follow</item>
+        <item>sleep</item>
+    </string-array>
+    <string-array name="fps_values">
+        <item>15</item>
+        <item>30</item>
+        <item>60</item>
+    </string-array>
+</resources>
