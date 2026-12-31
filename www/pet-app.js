@@ -1585,7 +1585,8 @@
     }
 
     if (type === 'w') {
-      if (!cfg.visible || !cfg.reactScroll || cfg.mode === 'sleep') return;
+      // Only a cat in follow mode reacts to the wheel; roam and sleep ignore it.
+      if (!cfg.visible || !cfg.reactScroll || cfg.mode !== 'follow') return;
       main.cat.scroll(+parts[0], +parts[1], nowMs);
       return;
     }
