@@ -242,6 +242,13 @@ fn build_native_overlay(
         .with_always_on_top(true)
         .with_resizable(false)
         .with_visible(false);
+    // macOS: tao defaults to 800x600 px (400x300 pt) and its async resize never took effect, so start at the target.
+    #[cfg(target_os = "macos")]
+    {
+        ov_builder = ov_builder
+            .with_inner_size(tao::dpi::LogicalSize::new(current_bounds.w as f64, current_bounds.h as f64))
+            .with_position(tao::dpi::LogicalPosition::new(current_bounds.x as f64, current_bounds.y as f64));
+    }
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
         ov_builder = ov_builder.with_skip_taskbar(true);
@@ -505,6 +512,11 @@ fn main() {
             overlay.eval_fast(&format!("b:{},{},{},{}", actual.x, actual.y, actual.w, actual.h));
         }
         log_line(log_path, &format!("Applied overlay bounds: target={:?} actual={:?}", target, actual));
+        // macOS placement is synchronous (setFrame:display:), so a mismatch here is a real AppKit clamp: say so.
+        #[cfg(target_os = "macos")]
+        if (actual.x, actual.y, actual.w, actual.h) != (target.x, target.y, target.w, target.h) {
+            log_line(log_path, &format!("WARNING: overlay frame differs from target after synchronous setFrame: target={:?} actual={:?}", target, actual));
+        }
     };
 
     event_loop.run(move |event, _target, control_flow| {
