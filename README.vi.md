@@ -39,6 +39,10 @@ Tải bản cài đặt mới nhất tại **[Releases](https://github.com/thanh
 
 `1` Meow! · `2` Gừ thả tim · `3` Chóng mặt · `4` Vươn vai · `5` Ném cuộn len · `6` Đổi 12 bé mèo · `7` Đổi chế độ (Theo chuột / Tự đi / Ngủ Zzz) · `8` Loading · `9` Ẩn/Hiện bé mèo.
 
+## 🐧 Linux (Wayland)
+
+Mặc định, trên Wayland (wlroots, KDE) bé mèo được vẽ bởi `CatCursorPetNative`, một tiến trình tự vẽ, không có web view (cần `vulkan-icd-loader` trên Arch hoặc `libvulkan1` trên Debian/Ubuntu). Nếu tiến trình này không khởi động được hoặc bị dừng, app ghi log mã thoát rồi tự chuyển sang `CatCursorPetOverlay` (GTK4 + WebKit 6), sau đó sang overlay GTK3, và luôn hiện thông báo. Mục **Renderer** trong panel: Native / OpenGL / Vulkan / Software / GTK3. Bảng CPU ở bản tiếng Anh đo bằng bản WebKit, chưa đo lại cho bản native.
+
 ## 📄 License
 
 [MIT License](LICENSE)

@@ -6,6 +6,7 @@ repo=$1 bin=$2 root=$3
 here="$repo/packaging/linux"
 install -Dm755 "$bin/CatCursorPet"        "$root/usr/bin/CatCursorPet"
 install -Dm755 "$bin/CatCursorPetOverlay" "$root/usr/bin/CatCursorPetOverlay"
+install -Dm755 "$bin/CatCursorPetNative"  "$root/usr/bin/CatCursorPetNative"
 install -Dm644 "$here/cat-cursor-pet.desktop" "$root/usr/share/applications/cat-cursor-pet.desktop"
 install -Dm644 "$repo/electron/cat-icon-black.png" "$root/usr/share/icons/hicolor/64x64/apps/cat-cursor-pet.png"
 install -Dm644 "$here/70-cat-cursor-pet-mouse.rules" "$root/usr/lib/udev/rules.d/70-cat-cursor-pet-mouse.rules"

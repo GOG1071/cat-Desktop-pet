@@ -37,10 +37,12 @@ pub const COATS: &[CoatInfo] = &[
 
 pub const MODES: &[&str] = &["follow", "roam", "sleep"];
 
-/// Linux/Wayland overlay renderers: key and label. "" keeps GSK_RENDERER from the environment, or
-/// GTK's own pick; "gtk3" draws in the main process instead of the GTK4 helper.
+/// Linux/Wayland overlay renderers: key and label. "" is the native renderer (CatCursorPetNative, no web
+/// view; a VRM pet or a failed native helper uses the WebKit helper, keeping GSK_RENDERER from the
+/// environment, or GTK's own pick); gl, vulkan and cairo set GSK_RENDERER for the WebKit helper; "gtk3"
+/// draws in the main process instead of a helper.
 pub const RENDERERS: &[(&str, &str)] = &[
-    ("", "Default"),
+    ("", "Native"),
     ("gl", "OpenGL"),
     ("vulkan", "Vulkan"),
     ("cairo", "Software"),
