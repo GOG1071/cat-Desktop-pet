@@ -1,7 +1,7 @@
 # Builds Cat Cursor Pet from the clone this file sits in:
 #   cd packaging/linux && makepkg -si
 pkgname=cat-cursor-pet
-pkgver=2.1.1
+pkgver=2.2.0
 pkgrel=1
 pkgdesc="A desktop cat that follows your cursor and plays with yarn (Wayland/Hyprland and X11)"
 arch=('x86_64')
