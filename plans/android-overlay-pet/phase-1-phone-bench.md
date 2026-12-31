@@ -40,4 +40,4 @@ Phones run at density 2.6-3.5 on slower cores, so the desktop numbers do not set
 ## Kill criterion
 
 If the main cat at px 1.5 costs more than 10 ms p95 on the GenPlay phone, stop: the CPU path is out and the plan is
-re-made around the GPU spike (`plans/native-linux-renderer/spike-gpu.md`, not written yet on 2026-12-31).
+re-made around the GPU spike (`plans/native-linux-renderer/spike-gpu.md`, branch `spike/gpu-vello`: desktop vello 48.9% of one core for 8 cats at 4K vs WebKit 80.6%, scene build 0.82 ms/cat on the CPU).
