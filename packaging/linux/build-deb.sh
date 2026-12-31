@@ -12,7 +12,7 @@ sudo apt-get update -qq
 sudo apt-get install -y --no-install-recommends \
   build-essential pkg-config meson ninja-build git curl dpkg-dev \
   libwebkit2gtk-4.1-dev libgtk-3-dev libgtk-layer-shell-dev libwebkitgtk-6.0-dev libgtk-4-dev \
-  libayatana-appindicator3-dev libx11-dev libwayland-dev wayland-protocols
+  libayatana-appindicator3-dev libx11-dev libwayland-dev wayland-protocols libasound2-dev
 
 work=$(mktemp -d)
 git clone --depth 1 --branch "v$LS_VERSION" https://github.com/wmww/gtk4-layer-shell.git "$work/ls"
