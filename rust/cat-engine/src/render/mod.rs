@@ -1,4 +1,5 @@
-//! 2D drawing with tiny-skia (render lane, phase 2). f32 lives here and nowhere else.
+//! 2D drawing with tiny-skia (render lane, phase 2). f32 lives here and nowhere else. With the `gpu` feature `gpu` records
+//! the same drawing into a vello scene (plans/native-linux-renderer/phase-2b-gpu-port.md).
 //!
 //! A port of the drawing of `www/engine/rig.js` (cat), `www/pet-app.js` (yarn ball, ripple) and the toast of
 //! `www/index.html`. `draw_item` and `draw_toast` are the only entry points (contract C2).
@@ -18,6 +19,11 @@ mod stripes;
 mod toast;
 mod volumes;
 mod yarn;
+
+#[cfg(feature = "gpu")]
+pub mod gpu;
+#[cfg(feature = "gpu")]
+pub mod gpu_target;
 
 use crate::contract::{Item, ToastView};
 use canvas::{Aff, Cx};

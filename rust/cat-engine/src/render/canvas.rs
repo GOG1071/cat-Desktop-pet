@@ -9,6 +9,11 @@ use tiny_skia::{
     FillRule, GradientStop, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, PixmapMut, Point, RadialGradient, Shader, SpreadMode, Stroke, Transform,
 };
 
+fn tcolor(c: Col) -> tiny_skia::Color {
+    let [r, g, b, a] = c.bytes();
+    tiny_skia::Color::from_rgba8(r, g, b, a)
+}
+
 /// 2D affine: `x' = a x + c y + e`, `y' = b x + d y + f`.
 #[derive(Clone, Copy, Debug)]
 pub struct Aff {
@@ -195,12 +200,12 @@ impl<'a, 'b> Cx<'a, 'b> {
         p
     }
     fn solid(&self, c: Col) -> Paint<'static> {
-        let mut col = c.color();
+        let mut col = tcolor(c);
         col.set_alpha(col.alpha() * self.alpha as f32);
         Self::paint(Shader::SolidColor(col))
     }
     fn shader(&self, g: &Grad) -> Option<Paint<'static>> {
-        let stops = g.stops.iter().map(|(t, c)| GradientStop::new(*t, c.color())).collect();
+        let stops = g.stops.iter().map(|(t, c)| GradientStop::new(*t, tcolor(*c))).collect();
         let mut sh = RadialGradient::new(
             Point::from_xy(g.p0.0 as f32, g.p0.1 as f32),
             g.p0.2 as f32,

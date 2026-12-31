@@ -18,6 +18,14 @@ serde_json = "1"
 # Self-hash check of the dumped assets (contract C3).
 sha2 = "0.11"
 
+# GPU canvas (feature `gpu`): vello 0.12 needs wgpu 30; its `util::RenderContext` and `wgpu` re-export are default features.
+vello = { version = "0.12.1", optional = true }
+pollster = { version = "0.4", optional = true }
+
+[features]
+default = []
+gpu = ["dep:vello", "dep:pollster"]
+
 # cosmic-text and sha2 are declared now and proven by dep_smoke (contract C4.7); the render lane (toast text) and the
 # asset loader use them, so the "unused dependency" warning is expected until phase 2.
 [lints.cargo]
@@ -27,3 +35,8 @@ unused_dependencies = "allow"
 [[bench]]
 name = "render_bench"
 harness = false
+
+# Offscreen 4K measurement of the GPU path (`cargo run --release --features gpu --example gpu_bench`).
+[[example]]
+name = "gpu_bench"
+required-features = ["gpu"]

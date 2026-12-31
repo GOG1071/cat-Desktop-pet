@@ -1,5 +1,6 @@
 //! Host state: the layer surface, its buffers, and the commands from stdin.
 
+use super::gpu::GpuPath;
 use crate::audio::Audio;
 use crate::compose::{DamageRing, PixFmt};
 use crate::engine::Engine;
@@ -9,7 +10,7 @@ use cat_engine::{HostCmd, Rect};
 use smithay_client_toolkit::{
     compositor::{CompositorState, Region},
     output::OutputState,
-    reexports::client::{protocol::wl_output::WlOutput, QueueHandle},
+    reexports::client::{protocol::wl_output::WlOutput, Connection, QueueHandle},
     registry::RegistryState,
     shell::{
         wlr_layer::{Anchor, KeyboardInteractivity, Layer, LayerShell, LayerSurface},
@@ -39,6 +40,10 @@ pub struct Host {
     pub compositor: CompositorState,
     pub layer_shell: LayerShell,
     pub shm: Shm,
+    pub conn: Connection,
+    /// GPU path wanted (not `CATPET_RENDERER=cpu`, not the stub engine) and not yet failed.
+    pub want_gpu: bool,
+    pub gpu: Option<GpuPath>,
     pub qh: QueueHandle<Host>,
     pub handle: LoopHandle<'static, Host>,
     pub engine: Box<dyn Engine>,
@@ -71,6 +76,23 @@ pub struct Host {
     pub fallback_timeouts: u32,
     pub last_remap: Option<Instant>,
     pub timer: Option<RegistrationToken>,
+}
+
+/// `CATPET_TEST_WINDOW=x,y,w,h` (output-local px): map a w x h window at x, y instead of covering the output. Test only,
+/// never set by the main app; logged when used.
+fn test_window() -> Option<(i32, i32, u32, u32)> {
+    let v = std::env::var("CATPET_TEST_WINDOW").ok()?;
+    let n: Vec<i64> = v.split(',').filter_map(|t| t.trim().parse().ok()).collect();
+    match n[..] {
+        [x, y, w, h] if w > 0 && h > 0 => {
+            log(&format!("overlay: CATPET_TEST_WINDOW={v} (test only)"));
+            Some((x as i32, y as i32, w as u32, h as u32))
+        }
+        _ => {
+            log("overlay: CATPET_TEST_WINDOW is not x,y,w,h, ignored");
+            None
+        }
+    }
 }
 
 pub fn send(line: &str) {
@@ -133,7 +155,7 @@ impl Host {
         }
     }
 
-    fn find_output(&self, g: (i32, i32, i32, i32)) -> Option<WlOutput> {
+    pub(super) fn find_output(&self, g: (i32, i32, i32, i32)) -> Option<WlOutput> {
         self.output_state.outputs().find(|o| {
             self.output_state.info(o).is_some_and(|i| i.logical_position == Some((g.0, g.1)) && i.logical_size == Some((g.2, g.3)))
         })
@@ -173,6 +195,12 @@ impl Host {
         layer.set_exclusive_zone(-1);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         layer.set_size(0, 0);
+        if let Some((x, y, w, h)) = test_window() {
+            // test only: a small window instead of the whole output, so a live check never covers the screen
+            layer.set_anchor(Anchor::TOP | Anchor::LEFT);
+            layer.set_margin(y, 0, 0, x);
+            layer.set_size(w, h);
+        }
         let _ = layer.set_buffer_scale(scale as u32);
         self.surf = Some(Surf { layer, size: None, scale });
         self.placed_output = geometry;
@@ -184,6 +212,8 @@ impl Host {
     }
 
     pub fn destroy_surface(&mut self) {
+        // The GPU path holds raw pointers to the wl_surface and the display: it goes first.
+        self.gpu = None;
         self.surf = None;
         self.bufs.clear();
         self.pool = None;

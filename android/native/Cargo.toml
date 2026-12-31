@@ -1,0 +1,28 @@
+[package]
+name = "cat-engine-android"
+version = "0.1.0"
+edition = "2021"
+description = "Cat Cursor Pet engine for Android: JNI bridge over cat-engine (phase 2: contract stubs; phase 3 implements)"
+publish = false
+
+# Its own workspace: NOT a member of rust/Cargo.toml (contract A1), so desktop builds are untouched.
+[workspace]
+
+[lib]
+name = "cat_engine_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cat-engine = { path = "../../rust/cat-engine" }
+jni = "0.22"
+
+[dev-dependencies]
+tiny-skia = "0.12"
+serde_json = "1"
+
+# Speed profile for the numbers; panic stays "unwind" because the JNI exports (A2) wrap bodies in catch_unwind.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

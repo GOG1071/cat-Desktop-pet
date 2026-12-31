@@ -4,6 +4,7 @@
 //! max(3 frame intervals, 500 ms); the `watch_frames` remap of overlay-gtk4 fires only after 3 consecutive such
 //! timeouts while visible, with a 30 s cooldown, so a low maxFps never triggers it.
 
+use super::gpu::GpuPath;
 use super::state::{log, send, Host};
 use crate::compose::{frame_damage, merge, pick, render_rects, Pick};
 use crate::engine::draw_frame;
@@ -37,6 +38,13 @@ impl Host {
         let Some(s) = &self.surf else { return };
         let Some((w, h)) = s.size else { return };
         let scale = s.scale;
+        let (bw, bh) = (w * scale as u32, h * scale as u32);
+        if self.gpu.is_none() && self.want_gpu && self.try_gpu(bw, bh) {
+            return; // the surface was recreated for the CPU path; its configure calls this again
+        }
+        if let Some(g) = self.gpu.as_mut() {
+            g.resize(bw, bh);
+        }
         self.bufs.clear();
         self.pool = None;
         self.prev_dirty.clear();
@@ -44,6 +52,77 @@ impl Host {
         let now = self.now_ms();
         self.engine.apply(&HostCmd::Resize { w: w as f64, h: h as f64, scale: scale as f64 }, now);
         self.draw();
+    }
+
+    /// Sets up the GPU path on the current surface. Returns `true` when that failed and the surface was recreated (a wgpu
+    /// surface may have claimed the old wl_surface, so the CPU path gets a fresh one); the failure is logged and final.
+    fn try_gpu(&mut self, bw: u32, bh: u32) -> bool {
+        let Some(s) = &self.surf else { return false };
+        match GpuPath::new(&self.conn, s.layer.wl_surface(), bw, bh) {
+            Ok(g) => {
+                log(&format!("overlay: GPU renderer (vello on wgpu): {}", g.adapter));
+                self.gpu = Some(g);
+                false
+            }
+            Err(e) => {
+                self.gpu_lost(&format!("GPU renderer unavailable: {e}"));
+                true
+            }
+        }
+    }
+
+    /// The GPU path failed for good: say so, and map a fresh surface for the tiny-skia + wl_shm path.
+    fn gpu_lost(&mut self, why: &str) {
+        log(&format!("overlay: {why}; using the CPU renderer (tiny-skia + wl_shm)"));
+        self.want_gpu = false;
+        let output = self.want_output.and_then(|g| self.find_output(g));
+        let geometry = self.placed_output;
+        self.create_surface(output, geometry);
+    }
+
+    /// Steps the world for one frame (the clock, audio and the yarn message): shared by both draw paths.
+    fn step_world(&mut self, now: Instant) -> (cat_engine::StepOut, f64) {
+        let dt = if self.frozen_ms.is_some() { 0.0 } else { self.last_step.map_or(0.0, |t| now.duration_since(t).as_secs_f64()) };
+        self.last_step = Some(now);
+        let now_ms = self.now_ms();
+        let out = self.engine.step(dt, now_ms);
+        if let Some(Err(e)) = self.audio.as_mut().map(|a| a.apply(&out.audio)) {
+            log(&format!("overlay: {e}; running without sound"));
+        }
+        if let Some(m) = &out.yarn_msg {
+            send(&m.to_string());
+        }
+        (out, now_ms)
+    }
+
+    /// One GPU frame: take a swap-chain image (blocks to the compositor's pace), step, record, render, present. The whole
+    /// surface is redrawn every frame (a Vulkan surface has no `wl_shm` damage); the next frame is timed by `max_fps`.
+    fn draw_gpu(&mut self) {
+        let Some((w, h, scale)) = self.surf.as_ref().and_then(|s| s.size.map(|(w, h)| (w, h, s.scale))) else { return };
+        let now = Instant::now();
+        let got = self.gpu.as_mut().map(|g| g.acquire());
+        match got {
+            Some(Ok(true)) => {}
+            Some(Ok(false)) => {
+                self.next_draw_at = Some(now + NO_BUFFER_RETRY * 4);
+                self.rearm();
+                return;
+            }
+            Some(Err(e)) => return self.gpu_lost(&e),
+            None => return,
+        }
+        let (out, now_ms) = self.step_world(now);
+        let Some(g) = self.gpu.as_mut() else { return };
+        if let Err(e) = g.draw(&out.frame, now_ms, (w as f64, h as f64), scale as f64) {
+            return self.gpu_lost(&e);
+        }
+        self.last_draw = Some(now);
+        self.next_draw_at = Some(now + self.interval());
+        self.rearm();
+        if !self.ready_sent {
+            self.ready_sent = true;
+            send(READY_LINE);
+        }
     }
 
     /// A free buffer of the pool, allocating lazily (2 in practice, a third when both are held); `None` = skip the frame.
@@ -79,6 +158,9 @@ impl Host {
 
     /// Steps the world and draws one frame into a free buffer, then commits it.
     pub fn draw(&mut self) {
+        if self.gpu.is_some() {
+            return self.draw_gpu();
+        }
         let Some(s) = &self.surf else { return };
         let Some((w, h)) = s.size else { return };
         let scale = s.scale;
@@ -90,16 +172,7 @@ impl Host {
             return;
         };
         let now = Instant::now();
-        let dt = if self.frozen_ms.is_some() { 0.0 } else { self.last_step.map_or(0.0, |t| now.duration_since(t).as_secs_f64()) };
-        self.last_step = Some(now);
-        let now_ms = self.now_ms();
-        let out = self.engine.step(dt, now_ms);
-        if let Some(Err(e)) = self.audio.as_mut().map(|a| a.apply(&out.audio)) {
-            log(&format!("overlay: {e}; running without sound"));
-        }
-        if let Some(m) = &out.yarn_msg {
-            send(&m.to_string());
-        }
+        let (out, now_ms) = self.step_world(now);
         let damage = frame_damage(&out.frame.dirty, &mut self.prev_dirty, scale as f64, bw, bh);
         self.ring.push(&damage);
         let rects = merge(self.ring.take(idx));
