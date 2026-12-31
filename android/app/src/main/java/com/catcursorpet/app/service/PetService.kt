@@ -57,6 +57,8 @@ class PetService : Service() {
     private var canvas: CanvasReplayer? = null
     private var loop: FrameLoop? = null
     private var governor: FrameGovernor? = null
+    /** ADPF session over the render and replay threads (API 31+); null where unsupported. */
+    private var hint: PerfHint? = null
     private var density = 1f
     private var hidden = false
     private var screenOn = true
@@ -154,7 +156,8 @@ class PetService : Service() {
             touch = ::onTouch, onDoubleTap = ::startPlay, onPlayTouch = ::resetPlayIdle, onPlayStopped = ::playStopped,
         )
         governor = FrameGovernor(tuning.frameBudgetMs.toDouble(), tuning.renderScaleCap.toDouble(), scaleSteps = canvas == null)
-        loop = FrameLoop(governor!!, onStep = ::applyRenderScale, critical = { wall -> canvas?.criticalPathMs(wall) ?: wall }, onFrame = ::onFrame)
+        loop = FrameLoop(governor!!, onStep = ::applyRenderScale, critical = ::criticalPathMs, onFrame = ::onFrame)
+        openHint()
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
@@ -197,6 +200,7 @@ class PetService : Service() {
     private fun shutdown() {
         loop?.stop(); loop = null; governor = null
         handler.removeCallbacks(playIdle)
+        closeHint()
         canvas?.close(); canvas = null // finishes the queued replay before the Surfaces go
         windows?.removeAll(); windows = null
         sound?.stop(); sound = null
@@ -240,8 +244,10 @@ class PetService : Service() {
         } catch (u: CanvasUnavailable) {
             // Not silent: the reason is in logcat in release builds too. The engine redraws every window on the CPU path.
             Log.w("catpet", "catpet: hardware canvas unavailable, drawing with the CPU path: ${u.message}", u)
+            closeHint() // its replay thread is about to end
             c.close() // the queued frames end before the CPU path draws on the same Surface
             canvas = null
+            openHint()
             renderer = "cpu"
             NativeEngine.nativeConfig(e, """{"renderer":"cpu"}""")
             NativeEngine.nativeRender(e, id, surface, left, top)
@@ -253,6 +259,7 @@ class PetService : Service() {
      * the windows' buffer size change together, on this thread, so the next frame draws at the new scale.
      */
     private fun applyRenderScale() {
+        hint?.setTarget(governor?.frameIntervalMs ?: return)
         val cap = governor?.scaleCap ?: return
         try {
             NativeEngine.nativeConfig(engine, """{"renderScaleCap":$cap}""")
@@ -327,6 +334,25 @@ class PetService : Service() {
         val user = (prefs.getString(SettingsMapping.MAX_FPS, SettingsMapping.DEFAULT_FPS) ?: SettingsMapping.DEFAULT_FPS).toInt()
         val saver = getSystemService(PowerManager::class.java).isPowerSaveMode
         loop?.configure(refreshRate(), if (saver) minOf(user, tuning.batterySaverFps) else user)
+        governor?.let { hint?.setTarget(it.frameIntervalMs) }
+    }
+
+    /** The governor's cost for a drawn frame (the pipeline's critical path); also the ADPF actual work duration. */
+    private fun criticalPathMs(wallMs: Double): Double {
+        val ms = canvas?.criticalPathMs(wallMs) ?: wallMs
+        hint?.report(ms)
+        return ms
+    }
+
+    /** Opens the hint session over this (render) thread and the replay thread, if there is one. Render thread. */
+    private fun openHint() {
+        val g = governor ?: return
+        val tids = canvas?.let { intArrayOf(Process.myTid(), it.replayTid) } ?: intArrayOf(Process.myTid())
+        hint = PerfHint.create(this, tids, g.frameIntervalMs)
+    }
+
+    private fun closeHint() {
+        hint?.close(); hint = null
     }
 
     private fun refreshRate(): Float =

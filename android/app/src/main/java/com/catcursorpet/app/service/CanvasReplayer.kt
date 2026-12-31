@@ -66,6 +66,9 @@ class CanvasReplayer(private val engine: Long) {
     private val replayThread = HandlerThread("catpet-replay", Process.THREAD_PRIORITY_DISPLAY).also { it.start() }
     private val replayHandler = Handler(replayThread.looper)
 
+    /** The replay thread's tid (valid once its looper exists, which the line above waited for): for the ADPF hint session. */
+    val replayTid: Int get() = replayThread.threadId
+
     /** Set by the replay thread, thrown by the next [draw] on the render thread. */
     @Volatile private var failure: Throwable? = null
     @Volatile private var closed = false
