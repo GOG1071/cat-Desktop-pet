@@ -44,8 +44,9 @@ impl Col {
     pub fn scaled(self, k: f64) -> Col {
         Col { a: (self.a as f64 * k.clamp(0.0, 1.0)).round() as u8, ..self }
     }
-    pub fn color(self) -> tiny_skia::Color {
-        tiny_skia::Color::from_rgba8(self.r, self.g, self.b, self.a)
+    /// Straight RGBA bytes; each canvas backend turns them into its own colour type.
+    pub fn bytes(self) -> [u8; 4] {
+        [self.r, self.g, self.b, self.a]
     }
 }
 
