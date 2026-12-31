@@ -1,0 +1,10 @@
+{
+  "windowMarginDp": 16,
+  "followReleaseMs": 3000,
+  "playIdleMs": 8000,
+  "longPressMs": 500,
+  "batterySaverFps": 15,
+  "frameBudgetMs": 10,
+  "renderScaleCap": 1.5,
+  "maxExtraCats": 0
+}
