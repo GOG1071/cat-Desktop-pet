@@ -216,6 +216,8 @@ fn every_cat_yarn_and_ripple_golden_matches_the_js() {
 /// same tolerance as the CPU canvas (no slack). Also prints the list size (floats) of the largest entry.
 #[test]
 fn every_cat_yarn_and_ripple_golden_matches_the_js_dlist() {
+    // GOLDEN_SCALAR=1: the scalar melt loop (the phone's path) instead of AVX2
+    cat_engine::render::dlist::force_scalar(std::env::var("GOLDEN_SCALAR").is_ok());
     run_goldens(&mut Be::Dl(cat_engine::render::dlist::DisplayList::new()));
 }
 

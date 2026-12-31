@@ -26,11 +26,14 @@ pub struct Row<'a> {
     pub gs: f32,
 }
 
+/// Bench/test switch: take the scalar loops even where AVX2 exists (the phone's path), see `dlist::force_scalar`.
+pub static SCALAR_ONLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// True when `row` can run on this CPU.
 pub fn available() -> bool {
     #[cfg(target_arch = "x86_64")]
     {
-        std::arch::is_x86_feature_detected!("avx2")
+        !SCALAR_ONLY.load(std::sync::atomic::Ordering::Relaxed) && std::arch::is_x86_feature_detected!("avx2")
     }
     #[cfg(not(target_arch = "x86_64"))]
     {

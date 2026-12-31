@@ -39,6 +39,7 @@ use crate::contract::Item;
 use canvas::{Aff, Cx};
 use std::cell::RefCell;
 
+pub use field::force_scalar;
 pub use canvas::{
     DisplayList, OP_CLIP, OP_CLIP_NONE, OP_FILL, OP_FILL_GRAD, OP_PATH, OP_RESTORE, OP_SAVE, OP_STROKE, VERSION, V_CLOSE, V_CUBIC, V_LINE, V_MOVE, V_QUAD,
 };
