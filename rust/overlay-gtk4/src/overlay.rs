@@ -172,4 +172,50 @@ fn build(app: &gtk::Application, data_dir: Option<PathBuf>) {
 
     view.load_uri("pet://localhost/index.html");
     win.present();
+    watch_frames(&win);
+}
+
+fn log_ipc(msg: &str) {
+    send_ipc(&format!("{{\"t\":\"log\",\"msg\":\"{}\"}}", msg.replace('\\', "\\\\").replace('"', "\\\"")));
+}
+
+/// Watchdog for the overlay going stale after a screen lock: the page keeps drawing at full rate
+/// but the window stops presenting (seen once: web process busy, this process nearly idle). When
+/// the window's frame clock stays under STALL_FPS for STALL_CHECKS windows in a row, remap it
+/// (hide + show), which gives the compositor a fresh surface and WebKit fresh buffers. While the
+/// screen is locked the compositor sends no frames either, so a remap can also fire there; it is
+/// rate-limited and harmless.
+fn watch_frames(win: &gtk::ApplicationWindow) {
+    const CHECK_SECS: u32 = 2;
+    const STALL_FPS: u32 = 10;
+    const STALL_CHECKS: u32 = 3;
+    const REMAP_COOLDOWN_SECS: u64 = 30;
+    let frames = std::rc::Rc::new(std::cell::Cell::new(0u32));
+    {
+        let frames = frames.clone();
+        win.add_tick_callback(move |_, _| {
+            frames.set(frames.get() + 1);
+            glib::ControlFlow::Continue
+        });
+    }
+    let stalled = std::cell::Cell::new(0u32);
+    let last_remap = std::cell::Cell::new(None::<std::time::Instant>);
+    let win = win.clone();
+    glib::timeout_add_seconds_local(CHECK_SECS, move || {
+        let fps = frames.replace(0) / CHECK_SECS;
+        if !win.is_visible() || fps >= STALL_FPS {
+            stalled.set(0);
+            return glib::ControlFlow::Continue;
+        }
+        stalled.set(stalled.get() + 1);
+        let cooled = last_remap.get().map_or(true, |t| t.elapsed().as_secs() >= REMAP_COOLDOWN_SECS);
+        if stalled.get() >= STALL_CHECKS && cooled {
+            log_ipc(&format!("overlay: window presenting at {} fps for {}s, remapping", fps, CHECK_SECS * STALL_CHECKS));
+            stalled.set(0);
+            last_remap.set(Some(std::time::Instant::now()));
+            win.set_visible(false);
+            win.set_visible(true);
+        }
+        glib::ControlFlow::Continue
+    });
 }
