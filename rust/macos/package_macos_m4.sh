@@ -54,7 +54,10 @@ if [ -f "$ICON_SRC" ] && command -v sips >/dev/null 2>&1 && command -v iconutil 
   rm -rf "$ICONSET"
 fi
 
-cat > "$APP_BUNDLE/Contents/Info.plist" << 'EOF'
+# Version from Cargo.toml (2.2.0 -> build 220), so the app never reports a stale version.
+APP_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$RUST_DIR/Cargo.toml" | head -1)"
+APP_BUILD="${APP_VERSION//./}"
+cat > "$APP_BUNDLE/Contents/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -76,9 +79,9 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << 'EOF'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>2.1.0</string>
+  <string>${APP_VERSION}</string>
   <key>CFBundleVersion</key>
-  <string>210</string>
+  <string>${APP_BUILD}</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>LSUIElement</key>
