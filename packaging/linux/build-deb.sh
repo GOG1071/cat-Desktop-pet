@@ -43,7 +43,7 @@ Depends: $deps, pulseaudio-utils
 Recommends: gstreamer1.0-plugins-good
 Section: games
 Priority: optional
-Homepage: https://github.com/GOG1071/cat-Desktop-pet
+Homepage: https://github.com/GOG1071/cat-cursor-linux-focus
 Description: Desktop cat that follows your cursor and plays with yarn
  A 3D cat that lives on your desktop: it follows the cursor, roams, naps and
  chases yarn balls. Works on Wayland (cursor following on Hyprland) and X11.

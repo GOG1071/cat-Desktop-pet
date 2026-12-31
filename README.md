@@ -11,7 +11,7 @@
 [![License](https://img.shields.io/github/license/thanhphu3495-hub/cat-Desktop-pet?style=flat-square&color=22c55e)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/thanhphu3495-hub/cat-Desktop-pet?style=flat-square&color=3b82f6)](https://github.com/thanhphu3495-hub/cat-Desktop-pet/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/thanhphu3495-hub/cat-Desktop-pet/total?style=flat-square&color=16a34a)](https://github.com/thanhphu3495-hub/cat-Desktop-pet/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/GOG1071/cat-Desktop-pet/release.yml?style=flat-square&label=build)](https://github.com/GOG1071/cat-Desktop-pet/actions)
+[![Build](https://img.shields.io/github/actions/workflow/status/GOG1071/cat-cursor-linux-focus/release.yml?style=flat-square&label=build)](https://github.com/GOG1071/cat-cursor-linux-focus/actions)
 
 </div>
 
@@ -31,14 +31,14 @@
 
 ## ⬇️ Download
 
-Download the latest pre-built binaries directly from **[Releases](https://github.com/GOG1071/cat-Desktop-pet/releases/latest)**:
+Download the latest pre-built binaries directly from **[Releases](https://github.com/GOG1071/cat-cursor-linux-focus/releases/latest)**:
 
 | Platform | Package | Size | Quick Start |
 | :--- | :--- | :---: | :--- |
-| **Windows 10 / 11 (x64)** | [`CatCursorPet-Windows-x64.zip`](https://github.com/GOG1071/cat-Desktop-pet/releases/latest) | **~800 KB** | Extract → double-click **`CatCursorPet.exe`** (zero runtime install needed) |
-| **macOS Apple Silicon (M1–M4)** | [`CatCursorPet-macOS-M4.dmg`](https://github.com/GOG1071/cat-Desktop-pet/releases/latest) | **~2 MB** | Open `.dmg` → drag **`CatCursorPet.app`** into **Applications** |
-| **Ubuntu 24.04+ / Debian-based (x64)** | [`cat-cursor-pet_*_amd64.deb`](https://github.com/GOG1071/cat-Desktop-pet/releases/latest) | **~2 MB** | `sudo apt install ./cat-cursor-pet_*_amd64.deb` → open **Cat Cursor Pet** from the app launcher |
-| **Arch / Omarchy (x64)** | [`cat-cursor-pet-*.pkg.tar.zst`](https://github.com/GOG1071/cat-Desktop-pet/releases/latest) | **~2 MB** | `sudo pacman -U cat-cursor-pet-*.pkg.tar.zst` → open **Cat Cursor Pet** from the app launcher |
+| **Windows 10 / 11 (x64)** | [`CatCursorPet-Windows-x64.zip`](https://github.com/GOG1071/cat-cursor-linux-focus/releases/latest) | **~800 KB** | Extract → double-click **`CatCursorPet.exe`** (zero runtime install needed) |
+| **macOS Apple Silicon (M1–M4)** | [`CatCursorPet-macOS-M4.dmg`](https://github.com/GOG1071/cat-cursor-linux-focus/releases/latest) | **~2 MB** | Open `.dmg` → drag **`CatCursorPet.app`** into **Applications** |
+| **Ubuntu 24.04+ / Debian-based (x64)** | [`cat-cursor-pet_*_amd64.deb`](https://github.com/GOG1071/cat-cursor-linux-focus/releases/latest) | **~2 MB** | `sudo apt install ./cat-cursor-pet_*_amd64.deb` → open **Cat Cursor Pet** from the app launcher |
+| **Arch / Omarchy (x64)** | [`cat-cursor-pet-*.pkg.tar.zst`](https://github.com/GOG1071/cat-cursor-linux-focus/releases/latest) | **~2 MB** | `sudo pacman -U cat-cursor-pet-*.pkg.tar.zst` → open **Cat Cursor Pet** from the app launcher |
 
 > 🐧 **Linux:** the packages also install a rule that lets the desktop user read mice; log out and back in once so the cat reacts to clicks and scrolling. Cursor following works on Hyprland, KDE Plasma (Wayland) and X11; on other Wayland desktops such as GNOME the cat roams on its own.
 

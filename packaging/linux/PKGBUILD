@@ -5,7 +5,7 @@ pkgver=2.1.1
 pkgrel=1
 pkgdesc="A desktop cat that follows your cursor and plays with yarn (Wayland/Hyprland and X11)"
 arch=('x86_64')
-url="https://github.com/GOG1071/cat-Desktop-pet"
+url="https://github.com/GOG1071/cat-cursor-linux-focus"
 license=('MIT')
 depends=('webkit2gtk-4.1' 'gtk3' 'gtk-layer-shell' 'webkitgtk-6.0' 'gtk4' 'gtk4-layer-shell'
          'libayatana-appindicator' 'gst-plugins-good' 'libpulse' 'libx11')
