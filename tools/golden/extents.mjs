@@ -40,7 +40,7 @@ const total = { n: 0 };
 const per = new Map(); // "scale@dpr" -> { x0,y0,x1,y1, src: {} } in cat units
 const touched = [];
 
-function measure(pose, coat, scale, dpr, source) {
+async function measure(pose, coat, scale, dpr, source) {
   const S = surface(scale, dpr);
   const { ctx, cv, w, h } = S;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -59,6 +59,8 @@ function measure(pose, coat, scale, dpr, source) {
     if (rx0 < x0) x0 = rx0; if (rx1 > x1) x1 = rx1;
   }
   total.n++;
+  // Yield so bun can free the getImageData buffers; without this memory grows ~570 MB/s until the OOM killer hits.
+  if (total.n % 16 === 0) await new Promise((r) => setImmediate(r));
   if (x1 < 0) return;
   if (x0 === 0 || y0 === 0 || x1 === w - 1 || y1 === h - 1) touched.push({ source, coat, scale, dpr });
   // pixel edges -> cat units (pixel x covers [x, x+1))
@@ -83,20 +85,20 @@ for (const [scale, dpr] of combos) {
   for (const coat of list) for (const [name, clip] of Object.entries(Clips.clips)) {
     for (let f = 0; f <= clip.frames; f += every) {
       const pose = clip.pose((f / clip.frames) * clip.duration); pose.root.yaw = HERO;
-      measure(pose, coat, scale, dpr, 'clip:' + name);
+      await measure(pose, coat, scale, dpr, 'clip:' + name);
     }
   }
 }
 // (a2) sit variants and stretch kinds are separate pose functions
 for (const [scale, dpr] of combos) for (const coat of coats.filter((_, i) => i % 3 === 0)) {
-  for (let i = 0; i < Clips.SITS.length; i++) for (let k = 0; k < 16; k++) { const p = Clips.SITS[i](k * 0.4); p.root.yaw = HERO; measure(p, coat, scale, dpr, 'sit' + i); }
+  for (let i = 0; i < Clips.SITS.length; i++) for (let k = 0; k < 16; k++) { const p = Clips.SITS[i](k * 0.4); p.root.yaw = HERO; await measure(p, coat, scale, dpr, 'sit' + i); }
 }
 // (b) view angles
 for (const coat of ['kitsune', 'galaxy', 'ragdoll', 'calico'].filter((c) => Rig.COATS[c])) {
   for (let a = 0; a < 8; a++) for (const [name, clip] of Object.entries(Clips.clips)) {
     for (let f = 0; f <= clip.frames; f += 2) {
       const pose = clip.pose((f / clip.frames) * clip.duration); pose.root.yaw = (a * Math.PI) / 4;
-      measure(pose, coat, 1, 1, 'yaw:' + name);
+      await measure(pose, coat, 1, 1, 'yaw:' + name);
     }
   }
 }
@@ -108,7 +110,7 @@ for (const name of Object.keys(SCENARIOS)) for (const seed of seeds) {
     if (f % 2) return;
     h.pets.forEach((p) => { const c = p.frameCat; if (c) frames.push({ pose: clone(c.pose), scale: c.scale, coat: p.coat }); });
   } });
-  for (const fr of frames) measure(fr.pose, fr.coat, fr.scale, 1, 'scenario:' + name);
+  for (const fr of frames) await measure(fr.pose, fr.coat, fr.scale, 1, 'scenario:' + name);
 }
 
 const entries = [...per.values()];
