@@ -20,8 +20,10 @@ export ANDROID_NDK_HOME="$sdk/ndk/$ndk_ver"
 echo "== host tests (contract A3)" >&2
 cargo_ test --manifest-path "$manifest" || fail+=("cargo test")
 
+# minSdk 26 (contract A1): the NativeWindow library (libnativewindow) the ndk crate links exists from API 26 on.
+min_sdk=26
 echo "== android build (arm64-v8a)" >&2
-(cd "$repo/android/native" && cargo_ ndk -t arm64-v8a build --release) || fail+=("cargo ndk build")
+(cd "$repo/android/native" && cargo_ ndk --platform "$min_sdk" -t arm64-v8a build --release) || fail+=("cargo ndk build")
 
 echo "== JNI exports (contract A2)" >&2
 target_dir=${CARGO_TARGET_DIR:-$repo/android/native/target}

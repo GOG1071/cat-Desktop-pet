@@ -1,97 +1,225 @@
-//! Cat Cursor Pet engine for Android (contract A1). Phase 2 ships the frozen surface as stubs: the JNI exports (A2)
-//! and the touch mapper (A3) all fail with "not implemented" until phase 3 fills them in.
-//! `jni-exports.txt` lists the A2 export names; `tests/contract_test.rs` holds the A3 table.
+//! Cat Cursor Pet engine for Android (contract A1-A4, A7). `Engine` is the JNI-free core (one `World`, the touch mapper,
+//! the window records and the draw cache) so the host tests drive it directly; `jni_api` holds the A2 exports.
+//!
+//! Keys the crate reads from the create/config JSON besides the engine's own (A8 tuning, stripped before the engine
+//! sees them): `renderScaleCap` and `followReleaseMs` (both required at create), `clickRipples` is forced off (A4).
 
-use jni::objects::JObject;
-use jni::sys::{jboolean, jdouble, jfloat, jint, jlong, jstring};
-use jni::EnvUnowned;
-use std::ptr::null_mut;
+pub mod audio;
+pub mod jni_api;
+pub mod surface;
+pub mod touch;
+pub mod windows;
 
-/// Touch mapping (contract A3). Plain data in, plain commands out, so it is testable on the host.
-pub mod touch {
-    pub const DOWN: i32 = 0;
-    pub const MOVE: i32 = 1;
-    pub const UP: i32 = 2;
-    pub const CANCEL: i32 = 3;
-    pub const LONG: i32 = 4;
-    pub const CAT: i32 = 1;
-    pub const YARN: i32 = 2;
-    pub const PLAY: i32 = 3;
+use cat_engine::world::Probe;
+use cat_engine::{HostCmd, Item, World};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use touch::{Mapper, Out};
+use windows::Rec;
 
-    /// One command for the engine, in order.
-    #[derive(Debug, Clone, PartialEq, Eq)]
-    pub enum Out {
-        /// `HostCmd::Fast` string (desktop C1 grammar), e.g. `d:0,10,20,2`.
-        Fast(String),
-        /// `HostCmd::Action` with a null payload, e.g. `purr`.
-        Action(String),
-        /// `HostCmd::Config{silent:true}` carrying only `mode` (the follow-mode override and its release).
-        Mode(String),
-    }
+/// What the last `render` of a window drew, to answer "nothing changed".
+struct Drawn {
+    item: Item,
+    left: i32,
+    top: i32,
+    surface: usize,
+}
 
-    /// Per-gesture state: the user's `mode`, `followReleaseMs` (A8) and the pending release.
-    pub struct Mapper {
-        _user_mode: String,
-        _follow_release_ms: f64,
-    }
+pub struct Engine {
+    world: World,
+    mapper: Mapper,
+    density: f64,
+    scale_cap: f64,
+    now_ms: f64,
+    recs: Vec<Rec>,
+    drawn: HashMap<i32, Drawn>,
+    scratch: surface::Scratch,
+}
 
-    impl Mapper {
-        pub fn new(user_mode: &str, follow_release_ms: f64) -> Self {
-            Mapper { _user_mode: user_mode.to_string(), _follow_release_ms: follow_release_ms }
-        }
-
-        /// One gesture event (`kind` and `target` as in A3; x, y are `rawX/rawY` physical px).
-        pub fn touch(&mut self, kind: i32, target: i32, x: f32, y: f32, now_ms: f64) -> Vec<Out> {
-            let _ = (kind, target, x, y, now_ms);
-            unimplemented!("A3 touch mapping is phase 3")
-        }
-
-        /// Clock tick: `followReleaseMs` after the last UP this returns the user's mode again.
-        pub fn tick(&mut self, now_ms: f64) -> Vec<Out> {
-            let _ = now_ms;
-            unimplemented!("A3 follow release is phase 3")
-        }
+fn number(m: &serde_json::Map<String, Value>, key: &str) -> Result<Option<f64>, String> {
+    match m.get(key) {
+        None => Ok(None),
+        Some(n) => n.as_f64().filter(|n| n.is_finite() && *n >= 0.0).map(Some).ok_or_else(|| format!("config.{key} must be a number >= 0")),
     }
 }
 
-/// Every A2 export throws `IllegalStateException("not implemented")` and returns the type's zero (phase 3 replaces
-/// the bodies; the names and signatures are frozen by the contract and `jni-exports.txt`).
-macro_rules! stub_export {
-    ($name:ident ( $($arg:ident : $ty:ty),* ) -> $ret:ty = $zero:expr) => {
-        #[no_mangle]
-        pub extern "system" fn $name<'l>(
-            mut env: EnvUnowned<'l>,
-            _this: JObject<'l>,
-            $($arg: $ty),*
-        ) -> $ret {
-            $(let _ = &$arg;)*
-            env.with_env_no_catch(|env| -> jni::errors::Result<$ret> {
-                env.throw_new(jni::jni_str!("java/lang/IllegalStateException"), jni::jni_str!("not implemented"))?;
-                Ok($zero)
-            })
-            .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
-        }
-    };
+fn check_screen(w_px: i32, h_px: i32, density: f32) -> Result<(), String> {
+    if w_px <= 0 || h_px <= 0 || !(density.is_finite() && density > 0.0) {
+        return Err(format!("bad screen {w_px}x{h_px} at density {density}"));
+    }
+    Ok(())
 }
 
-stub_export!(Java_com_catcursorpet_app_engine_NativeEngine_nativeCreate(
-    seed: jlong, config_json: JObject<'l>, w_px: jint, h_px: jint, density: jfloat) -> jlong = 0);
-stub_export!(Java_com_catcursorpet_app_engine_NativeEngine_nativeConfig(
-    h: jlong, config_json: JObject<'l>) -> () = ());
-stub_export!(Java_com_catcursorpet_app_engine_NativeEngine_nativeResize(
-    h: jlong, w_px: jint, h_px: jint, density: jfloat) -> () = ());
-stub_export!(Java_com_catcursorpet_app_engine_NativeEngine_nativeTouch(
-    h: jlong, kind: jint, x_px: jfloat, y_px: jfloat, target: jint, now_ms: jdouble) -> () = ());
-stub_export!(Java_com_catcursorpet_app_engine_NativeEngine_nativeAction(
-    h: jlong, action_json: JObject<'l>) -> () = ());
-stub_export!(Java_com_catcursorpet_app_engine_NativeEngine_nativeVisible(h: jlong, on: jboolean) -> () = ());
-stub_export!(Java_com_catcursorpet_app_engine_NativeEngine_nativeStep(
-    h: jlong, dt_ms: jdouble, now_ms: jdouble, out: JObject<'l>) -> jint = 0);
-stub_export!(Java_com_catcursorpet_app_engine_NativeEngine_nativeRender(
-    h: jlong, id: jint, surface: JObject<'l>, left_px: jint, top_px: jint) -> jboolean = false);
-stub_export!(Java_com_catcursorpet_app_engine_NativeEngine_nativeProbe(h: jlong) -> jstring = null_mut());
-stub_export!(Java_com_catcursorpet_app_engine_NativeEngine_nativeAudioCreate(sample_rate: jint) -> jlong = 0);
-stub_export!(Java_com_catcursorpet_app_engine_NativeEngine_nativeAudioRender(
-    a: jlong, out: JObject<'l>) -> () = ());
-stub_export!(Java_com_catcursorpet_app_engine_NativeEngine_nativeAudioDestroy(a: jlong) -> () = ());
-stub_export!(Java_com_catcursorpet_app_engine_NativeEngine_nativeDestroy(h: jlong) -> () = ());
+impl Engine {
+    /// `World::new`, then `Resize`, `Fast("b:0,0,w,h")`, `Config{silent:true}` (A2 `nativeCreate`).
+    pub fn new(seed: i64, config: Value, w_px: i32, h_px: i32, density: f32) -> Result<Engine, String> {
+        check_screen(w_px, h_px, density)?;
+        let obj = config.as_object().ok_or("config must be a JSON object")?;
+        let follow_release = number(obj, "followReleaseMs")?.ok_or("config.followReleaseMs missing (tuning.json, A8)")?;
+        let scale_cap = number(obj, "renderScaleCap")?.filter(|c| *c > 0.0).ok_or("config.renderScaleCap missing (tuning.json, A8)")?;
+        let user_mode = obj.get("mode").and_then(Value::as_str).unwrap_or("roam").to_string();
+        let mut e = Engine {
+            world: World::new(seed as u64),
+            mapper: Mapper::new(&user_mode, follow_release),
+            density: density as f64,
+            scale_cap,
+            now_ms: 0.0,
+            recs: Vec::new(),
+            drawn: HashMap::new(),
+            scratch: surface::Scratch::default(),
+        };
+        e.set_screen(w_px, h_px, density);
+        e.config(config)?;
+        Ok(e)
+    }
+
+    fn send(&mut self, cmd: HostCmd) {
+        self.world.apply(&cmd, self.now_ms);
+    }
+
+    fn set_screen(&mut self, w_px: i32, h_px: i32, density: f32) {
+        let d = density as f64;
+        self.density = d;
+        self.send(HostCmd::Resize { w: w_px as f64 / d, h: h_px as f64 / d, scale: d });
+        self.send(HostCmd::Fast(format!("b:0,0,{w_px},{h_px}")));
+        self.drawn.clear();
+    }
+
+    /// `HostCmd::Config{silent:true}` with the A6 keys; the crate's own keys are taken out first.
+    pub fn config(&mut self, config: Value) -> Result<(), String> {
+        let Value::Object(mut cfg) = config else { return Err("config must be a JSON object".into()) };
+        if let Some(c) = number(&cfg, "renderScaleCap")? {
+            if c <= 0.0 {
+                return Err("config.renderScaleCap must be > 0".into());
+            }
+            self.scale_cap = c;
+            self.drawn.clear();
+        }
+        cfg.remove("renderScaleCap");
+        if let Some(ms) = number(&cfg, "followReleaseMs")? {
+            self.mapper.set_follow_release_ms(ms);
+        }
+        cfg.remove("followReleaseMs");
+        cfg.insert("clickRipples".into(), json!(false));
+        if let Some(m) = cfg.get("mode").and_then(Value::as_str) {
+            self.mapper.set_user_mode(m);
+            if self.mapper.overridden() {
+                cfg.remove("mode"); // the finger still has the cat in follow; the release brings the new mode
+            }
+        }
+        self.send(HostCmd::Config { silent: true, config: Value::Object(cfg) });
+        Ok(())
+    }
+
+    pub fn resize(&mut self, w_px: i32, h_px: i32, density: f32) -> Result<(), String> {
+        check_screen(w_px, h_px, density)?;
+        self.set_screen(w_px, h_px, density);
+        Ok(())
+    }
+
+    fn run(&mut self, outs: Vec<Out>) {
+        for o in outs {
+            let cmd = match o {
+                Out::Fast(s) => HostCmd::Fast(s),
+                Out::Action(a) => HostCmd::Action { action: a, payload: Value::Null },
+                Out::Mode(m) => HostCmd::Config { silent: true, config: json!({ "mode": m }) },
+            };
+            self.send(cmd);
+        }
+    }
+
+    pub fn touch(&mut self, kind: i32, x: f32, y: f32, target: i32, now_ms: f64) {
+        self.now_ms = now_ms;
+        let outs = self.mapper.touch(kind, target, x, y, now_ms);
+        self.run(outs);
+    }
+
+    /// `{"action": name, "payload": value | null}` (desktop `a <json>`).
+    pub fn action(&mut self, json: &str) -> Result<(), String> {
+        let v: Value = serde_json::from_str(json).map_err(|e| format!("action json: {e}"))?;
+        let action = v.get("action").and_then(Value::as_str).ok_or("action json has no \"action\" string")?.to_string();
+        let payload = v.get("payload").cloned().unwrap_or(Value::Null);
+        self.send(HostCmd::Action { action, payload });
+        Ok(())
+    }
+
+    pub fn visible(&mut self, on: bool) {
+        self.send(HostCmd::Visible(on));
+    }
+
+    /// One frame: the records of every window (read them with [`Engine::recs`]) and the audio wishes to forward.
+    pub fn step(&mut self, dt_ms: f64, now_ms: f64) -> Result<cat_engine::AudioFrame, String> {
+        self.now_ms = now_ms;
+        let outs = self.mapper.tick(now_ms);
+        self.run(outs);
+        let out = self.world.step(dt_ms / 1000.0, now_ms);
+        let probe = self.world.probe();
+        self.recs = windows::records(out.frame, &probe, self.density, self.buffer_scale())?;
+        Ok(out.audio)
+    }
+
+    /// `min(density, renderScaleCap)` (A4).
+    pub fn buffer_scale(&self) -> f64 {
+        self.density.min(self.scale_cap)
+    }
+
+    pub fn recs(&self) -> &[Rec] {
+        &self.recs
+    }
+
+    /// Draws window `id` through `present(item, scratch, density, buffer_scale)` unless it is what the same `surface`
+    /// showed last time at the same place; `false` = nothing changed.
+    pub fn render(
+        &mut self,
+        id: i32,
+        left: i32,
+        top: i32,
+        surface: usize,
+        present: impl FnOnce(&Item, &mut surface::Scratch, f64, f64) -> Result<(), String>,
+    ) -> Result<bool, String> {
+        let rec = self.recs.iter().find(|r| r.id == id).ok_or_else(|| format!("no window {id} in the last step"))?;
+        if self.drawn.get(&id).is_some_and(|d| d.item == rec.item && d.left == left && d.top == top && d.surface == surface) {
+            return Ok(false);
+        }
+        let k = self.density.min(self.scale_cap);
+        present(&rec.item, &mut self.scratch, self.density, k)?;
+        self.drawn.insert(id, Drawn { item: rec.item.clone(), left, top, surface });
+        Ok(true)
+    }
+
+    /// `World::probe()` as JSON, for the A5 `catpet: probe` log line.
+    pub fn probe_json(&self) -> String {
+        let rows: Vec<Value> = self.world.probe().iter().map(probe_row).collect();
+        Value::Array(rows).to_string()
+    }
+}
+
+fn probe_row(p: &Probe) -> Value {
+    json!({ "x": p.x, "y": p.y, "state": p.state, "hotspot": [p.hotspot.0, p.hotspot.1], "yarn": [p.yarn.0, p.yarn.1, p.yarn.2] })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg() -> Value {
+        json!({"scale": 0.5, "mode": "roam", "renderScaleCap": 1.5, "followReleaseMs": 3000})
+    }
+
+    #[test]
+    fn create_needs_the_tuning_keys_and_the_second_render_of_an_unchanged_window_is_false() {
+        assert!(Engine::new(1, json!({"mode": "roam"}), 1080, 2400, 2.75).is_err(), "no silent default for tuning");
+        let mut e = Engine::new(1, cfg(), 1080, 2400, 2.75).expect("create");
+        let mut now = 1000.0;
+        for _ in 0..5 {
+            now += 33.0;
+            e.step(33.0, now).expect("step");
+        }
+        assert_eq!(e.recs().len(), 2, "one cat window and one yarn window");
+        let drew = |e: &mut Engine| e.render(0, 10, 20, 1, |_, s, _, _| s.draw(8, 8, &Item::Ripple(cat_engine::RippleView { x: 0.0, y: 0.0, s: 1.0, t: 0.0 }), (0.0, 0.0), 1.0).map(|_| ())).unwrap();
+        assert!(drew(&mut e), "first render draws");
+        assert!(!drew(&mut e), "same item, place and surface: nothing changed");
+        assert!(e.render(0, 11, 20, 1, |_, _, _, _| Ok(())).unwrap(), "moved window draws again");
+        assert!(e.render(7, 0, 0, 1, |_, _, _, _| Ok(())).is_err(), "unknown window is an error");
+    }
+}
