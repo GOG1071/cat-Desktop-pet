@@ -125,7 +125,7 @@
         return add({ kind: 'steal', cats: [p], owner, ball: owner.roam.chase, phase: 'go' }, now);
       },
     };
-    function chaseOf(chaser, runner) { return { kind: 'chase', cats: [chaser, runner], chaser, runner, swaps: 0, coolUntil: 0 }; }
+    function chaseOf(chaser, runner) { return { kind: 'chase', cats: [chaser, runner], chaser, runner, swaps: 0, coolUntil: 0, fleeAt: 0 }; }
 
     function fleePoint(runner, chaser) {
       const r = body(runner), c = body(chaser), s = runner.scale;
@@ -173,7 +173,8 @@
       },
       chase(a, now) {
         const { chaser, runner } = a;
-        if (!runner.drive || arrived(runner)) { const f = fleePoint(runner, chaser); drive(runner, f.x, f.y, env.trot(runner) * 0.9); }
+        if (now < a.fleeAt) runner.drive = null; // just swatted: finish the swat before running off
+        else if (!runner.drive || arrived(runner)) { const f = fleePoint(runner, chaser); drive(runner, f.x, f.y, env.trot(runner) * 0.9); }
         if (now < a.coolUntil) { chaser.drive = null; return; } // just tagged: catch its breath before giving chase
         const r = body(runner);
         drive(chaser, r.x, r.y, env.trot(chaser));
@@ -182,8 +183,8 @@
         swat(chaser);
         a.swaps++;
         if (a.swaps >= 3) return finish(a, now);
-        a.chaser = runner; a.runner = chaser; a.coolUntil = now + 900;
-        a.runner.drive = null;
+        a.chaser = runner; a.runner = chaser; a.coolUntil = now + 900; a.fleeAt = now + 650;
+        chaser.drive = null; runner.drive = null; // both stop where they are; the swatter stays facing its catch
       },
       pounce(a, now) {
         const [p, q] = a.cats;

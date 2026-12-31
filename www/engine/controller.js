@@ -240,6 +240,11 @@
     const stationary = (n) => n === 'spinFall' || n === 'purr360';
     const isRest = (n) => n === 'sit' || n === 'lieDown' || n === 'sleep';
     const social = (n) => n === 'groom' || n === 'nuzzle' || n === 'stalk';
+    // resting clips that may be seen from the other side (mirrored), so the face still shows when the cat turned the other way
+    const MIRRORED = new Set(['sit', 'loading', 'lieDown', 'sleep', 'wake', 'groom']);
+    const SIT_WEIGHTS = [3, 2, 2, 1.5, 1.5]; // classic, tall, loaf, lazy, curious (CatClips.SITS)
+    let sitVar = 0, restSide = 1;            // restSide -1: the current rest is the mirrored one
+    const pickSit = () => { let r = Math.random() * SIT_WEIGHTS.reduce((a, b) => a + b, 0); for (let i = 0; i < SIT_WEIGHTS.length; i++) if ((r -= SIT_WEIGHTS[i]) < 0) return i; return 0; };
 
     // ---- blending: x(t) = new(t) + d(t), d is a quintic from (offset, relative speed) to (0, 0)
     function blend(dur) { bl = { dur: dur * blendK, t: 0, fresh: true }; }
@@ -247,6 +252,8 @@
       if (stationary(main.name)) { // hand the clip's own turn over to the heading
         const y = cur[YAW]; yaw = wrap(yaw + y); want = wrap(want + y); prv[YAW] -= y; cur[YAW] = 0; yawV = 0;
       }
+      if (MIRRORED.has(name) && !MIRRORED.has(main.name)) restSide = wrap(yaw) > 0 ? -1 : 1;
+      if (name === 'sit' && main.name !== 'sit') sitVar = pickSit();
       main = { name, t: t0 || 0 }; blend(dur);
     }
     const YAW = CH.findIndex((c) => c[0] === 'root' && c[1] === 'yaw');
@@ -323,7 +330,7 @@
       if (main.name === 'spinFall') return false;
       o = o || {}; auto = null; stroll = null; restNext = null; waiting = null; paw = null; pawQ = []; grace = 0;
       if (main.name !== 'idle') { go('idle', 0.16); idleT = 0; gait = 'idle'; }
-      const old = grip; grip = { on: true, g: old ? old.g : 0, h: o.height || 0, dy: o.dy || 0, off: old ? old.off : 0, t: old ? old.t : 0, until: o.until || Infinity, x: 0, z: 0, c: 0, s: 0 };
+      const old = grip; grip = { on: true, kind: o.kind || 'front', g: old ? old.g : 0, h: o.height || 0, dy: o.dy || 0, off: old ? old.off : 0, t: old ? old.t : 0, until: o.until || Infinity, x: 0, z: 0, c: 0, s: 0 };
       return true;
     }
     function drop() { if (grip) grip.on = false; }
@@ -337,7 +344,10 @@
       paw = null; pawQ = []; waiting = null;
       if (stationary(name)) { fired = name; armed = false; rest(); return; }
       if (name === 'meow') { meow(1); return; }
-      if (name === 'stretch') { rest(); grab({ until: now + ((opts && opts.ms) || 2400) }); return; }
+      if (name === 'stretch') { // a shown stretch: the long front one, or now and then one of the others
+        const kinds = ['front', 'front', 'arch', 'back', 'yawn'], kind = (opts && opts.kind) || kinds[Math.floor(Math.random() * kinds.length)];
+        rest(); grab({ until: now + ((opts && opts.ms) || 2400), kind }); return;
+      }
       if (name === 'roll') { wheel.dir = 1; wheel.rate = 1800; wheel.demo = now + TUNE.roll.demo * 1000; wheel.until = wheel.demo; rest(); return; }
       if (name === 'loading') { loadUntil = now + 4000; rest(); return; }
       if (name === 'walk' || name === 'run') { // a lap that ends where it began
@@ -349,7 +359,7 @@
       }
       rest();
       if (isRest(name)) { // turn to show the face first (see update)
-        if (abs(wrap(restYaw() - yaw)) > 0.05 || main.name === 'spinFall') { if (main.name !== 'idle') { go('idle', 0.16); idleT = 0; } gait = 'idle'; restNext = name; return; }
+        if (abs(wrap(restYaw(name) - yaw)) > 0.05 || main.name === 'spinFall') { if (main.name !== 'idle') { go('idle', 0.16); idleT = 0; } gait = 'idle'; restNext = name; return; }
         settleInto(name);
       } else if (name === 'idle') { go('idle', 0.16); idleT = 0; gait = 'idle'; }
       else { go(name, 0.32); main.full = true; }     // wake
@@ -374,16 +384,20 @@
     }
 
     // ---- choose a resting direction that shows the face and keeps the cat on the page
-    function restYaw() {
+    function restYaw(name) {
       if (faceAt) return atan2(fx(faceAt.x) - R.x, fz(faceAt.y) - R.z);
       const y0 = wrap(yaw), lo = -1.35, hi = -0.5;         // the curled and sitting poses only read round the hero view
+      // a sitting cat may also face the other way (its pose is mirrored); lying down keeps the hero view, which the nap spots assume
+      const both = (name || restNext) !== 'lieDown' && (name || restNext) !== 'sleep';
+      const inRange = (a) => (a > lo && a < hi) || (both && a > -hi && a < -lo);
+      const clampR = (a) => both && a > 0 ? clamp(a, -hi + 0.25, -lo - 0.25) : clamp(a, lo + 0.25, hi - 0.25);
       const off = (a) => { // being cut by the side of the page is better than turning into a faceless ball
         const x = sx(fx(ptr.x) - D * sin(a)), y = sy(fz(ptr.y) - D * cos(a));
         return 0.06 * max(0, 20 - x / scale, x / scale - (W / scale - 20)) + (y > 60 * scale && y < Hh ? 0 : 50);
       };
-      if (y0 > lo && y0 < hi && !off(y0)) return y0;
+      if (inRange(y0) && !off(y0)) return y0;
       let best = null, bd = 1e9;
-      for (let i = -20; i <= 20; i++) { const a = i * PI / 20; const d = abs(wrap(a - y0)) + 3 * abs(wrap(a - clamp(a, lo + 0.25, hi - 0.25))) + off(a); if (d < bd) { bd = d; best = a; } }
+      for (let i = -20; i <= 20; i++) { const a = i * PI / 20; const d = abs(wrap(a - y0)) + 3 * abs(wrap(a - clampR(a))) + off(a); if (d < bd) { bd = d; best = a; } }
       return best;
     }
 
@@ -398,7 +412,8 @@
       const lead = mix(TUNE.lead[0], TUNE.lead[1], ss(150, 420, ps)) * (1 - hold);
       let lx = vp.x * lead, lz = vp.z * lead; const ll = hypot(lx, lz), lm = 1.6 * D; if (ll > lm) { lx *= lm / ll; lz *= lm / ll; }
       const ax = dx + lx, az = dz + lz;
-      if (stroll) { want = wrap(want + clamp(wrap(stroll.to - want), -stroll.w * h, stroll.w * h)); }
+      if (isRest(main.name) || social(main.name)) want = yaw; // sitting, lying, grooming, nuzzling: stay facing as it settled; it gets up before it turns
+      else if (stroll) { want = wrap(want + clamp(wrap(stroll.to - want), -stroll.w * h, stroll.w * h)); }
       else if (about) want = atan2(vp.x, vp.z);
       else if (hold < 0.3 && hypot(ax, az) > mix(0.45, 0.2, ss(150, 420, ps)) * D) want = atan2(ax, az);
       let e = wrap(want - yaw);
@@ -637,7 +652,9 @@
         }
       } else if (calm && n === 'roll') P = C.roll.pose(0.86);
       else if (calm && stationary(n)) { P = C[n].pose(n === 'spinFall' ? 0.74 : 0.5); if (n === 'purr360') P.root.yaw = 0; }
+      else if (n === 'sit') P = Lib().SITS[sitVar](frac(main.t));
       else P = C[n].pose(C[n].loop ? frac(main.t) : min(1, main.t), yaw);
+      if (restSide < 0 && MIRRORED.has(n)) P = Lib().mirror(P);
 
       if (paw) pawLayer(P, dt);
       if (grip) {
@@ -645,17 +662,24 @@
         grip.t += dt; grip.g += ((grip.on && near && n === 'idle' ? 1 : 0) - grip.g) * (1 - exp(-dt / (0.075 * blendK)));
         if (n === 'spinFall' || !grip.on && grip.g < 0.01) grip = null;
         else {
-          const S = Lib().stretchAt(calm ? 0 : frac(grip.t / C.stretch.duration), grip.h), g = grip.g;
-          for (const [j, w] of [['pelvis', 0.85], ['chest', 0.9], ['head', 0.9], ['earL', 1], ['earR', 1], ['tail', 0.9]]) for (const c in P[j]) P[j][c] = mix(P[j][c], S[j][c], g * w);
-          for (const l of ['legBL', 'legBR']) P[l].z += -5 * g;
-          for (const l of ['legFL', 'legFR']) for (const c in P[l]) P[l][c] = mix(P[l][c], S[l][c], g);
+          const st = calm ? 0 : frac(grip.t / C.stretch.duration), g = grip.g;
+          if (grip.kind === 'front') {
+            const S = Lib().stretchAt(st, grip.h);
+            for (const [j, w] of [['pelvis', 0.85], ['chest', 0.9], ['head', 0.9], ['earL', 1], ['earR', 1], ['tail', 0.9]]) for (const c in P[j]) P[j][c] = mix(P[j][c], S[j][c], g * w);
+            for (const l of ['legBL', 'legBR']) P[l].z += -5 * g;
+            for (const l of ['legFL', 'legFR']) for (const c in P[l]) P[l][c] = mix(P[l][c], S[l][c], g);
+          } else { // the whole body takes the held pose; nothing is under the paws
+            let S = Lib().STRETCHES[grip.kind](st); if (wrap(yaw) > 0) S = Lib().mirror(S);   // face the viewer from either side
+            for (const j of ['pelvis', 'chest', 'head', 'earL', 'earR', 'tail', 'legFL', 'legFR', 'legBL', 'legBR', 'eyes', 'mouth']) for (const c in P[j]) P[j][c] = mix(P[j][c], S[j][c], g);
+            P.root.squash = mix(P.root.squash, S.root.squash, g);
+          }
         }
       }
       if (cry) {
         cry.t += dt / C.meow.duration; cry.clock += dt; cry.loud += (cry.to - cry.loud) * (1 - exp(-dt / 0.05)); still = min(still, 0.1);
         if (cry.t >= 1 || n === 'spinFall') cry = null; else Lib().scream(P, Lib().meowAt(cry.t), cry.loud, calm ? 0 : cry.clock);
       }
-      const legHit = paw ? HITS[paw.side] : grip && grip.g > 0.02 ? HITS.both : [];
+      const legHit = paw ? HITS[paw.side] : grip && grip.kind === 'front' && grip.g > 0.02 ? HITS.both : [];
 
       // blend from whatever was on screen
       read(P, raw);

@@ -176,6 +176,73 @@
     return p;
   }
 
+  // ---- more ways to sit; the controller picks one each time the cat sits down (all read in the hero view)
+  // Tall and alert: chest up, ears forward, looks round slowly.
+  const SIT_TALL = over(SIT, { pelvis: { y: 15, z: -7 }, chest: { y: 37, z: 4 }, head: { y: 68, z: 13, yaw: 0.3, roll: 0.05, pitch: -0.12 },
+    legFL: { x: 5.5, z: 16 }, legFR: { x: -5.5, z: 16 }, earL: { pitch: -6 * DEG, splay: -5 * DEG }, earR: { pitch: -6 * DEG, splay: -5 * DEG },
+    tail: { side: 2.2, curlSide: -1.6, curlUp: 0.4 } });
+  function sitTall(t) {
+    const p = clone(SIT_TALL), br = 0.5 - 0.5 * cos(2 * t);
+    p.chest.y += 0.8 * br; p.head.y += 1.1 * (0.5 - 0.5 * cos(2 * t - 0.08));
+    const l = win(t, 0.12, 0.38, 0.08), r = win(t, 0.58, 0.84, 0.08);   // look one way, back, then the other
+    p.head.yaw += 0.42 * l - 0.32 * r; p.head.roll -= 0.06 * l - 0.05 * r; p.eyes.lookX = 0.7 * l - 0.6 * r;
+    p.tail.curlSide += 10 * DEG * sin(t - 0.1); p.tail.curlUp += 18 * DEG * bump(t, 0.47, 0.06);
+    p.eyes.open = 1 - bump(t, 0.5, 0.03);
+    const fl = bump(t, 0.25, 0.025); p.earL.splay += 18 * DEG * fl;
+    return p;
+  }
+  // Loaf: legs folded out of sight, tail wrapped round, eyes half shut.
+  const SIT_LOAF = make({
+    pelvis: { y: 11, z: -11 }, chest: { y: 13, z: 6 }, head: { y: 32, z: 16, yaw: 0.4, roll: 0.1, pitch: 0.04 },
+    legFL: { x: 5, z: 11, curl: 1 }, legFR: { x: -5, z: 11, curl: 1 }, legBL: { x: 11, z: -4, curl: 0.6 }, legBR: { x: -11, z: -4, curl: 0.6 },
+    earL: { pitch: 4 * DEG }, earR: { pitch: 4 * DEG },
+    tail: { lift: -5 * DEG, side: 112 * DEG, curlUp: 0, curlSide: 0 }, eyes: { open: 0.5 }, shadow: { scale: 1.05 },
+  });
+  function sitLoaf(t) {
+    const p = clone(SIT_LOAF), br = 0.5 - 0.5 * cos(t);
+    p.root.squash = 1 + 0.025 * br; p.chest.y += 0.9 * br; p.head.y += 0.6 * (0.5 - 0.5 * cos(t - 0.1));
+    p.eyes.open = 0.5 - 0.42 * win(t, 0.3, 0.55, 0.06);              // a long slow blink
+    p.tail.curlSide += 12 * DEG * bump(t, 0.75, 0.08);               // tip flicks once
+    const fl = bump(t, 0.85, 0.025); p.earR.splay += 20 * DEG * fl; p.earR.pitch += 10 * DEG * fl;
+    return p;
+  }
+  // Lazy: slumped onto one hip, the near hind leg stuck out in front, head tilted.
+  const SIT_LAZY = over(SIT, { pelvis: { x: -5, y: 9, z: -8, roll: 0.35 }, chest: { x: -2, y: 27, z: 3, roll: 0.2 },
+    head: { x: 0, y: 54, z: 12, yaw: 0.55, roll: 0.4, pitch: 0.06 },
+    legBL: { x: 21, y: 0, z: 26, curl: 0 }, legBR: { x: -13, z: 1, curl: 0.5 }, legFL: { x: 11, z: 18 }, legFR: { x: -3, z: 16 },
+    tail: { side: 1.7, curlSide: -0.9 }, eyes: { open: 0.65 } });
+  function sitLazy(t) {
+    const p = clone(SIT_LAZY), br = 0.5 - 0.5 * cos(2 * t);
+    p.chest.y += 0.9 * br; p.head.y += 1.1 * (0.5 - 0.5 * cos(2 * t - 0.08)); p.head.roll += 3 * DEG * sin(t);
+    p.legBL.y += 2.5 * bump(t, 0.62, 0.06);                          // the stuck-out foot twitches
+    p.tail.curlSide += 14 * DEG * sin(t - 0.1);
+    p.eyes.open = 0.75 - 0.7 * bump(t, 0.35, 0.04);
+    return p;
+  }
+  // Curious: plain sit, head tilting one way then the other, ears pricked.
+  function sitCurious(t) {
+    const p = clone(SIT), br = 0.5 - 0.5 * cos(2 * t);
+    p.chest.y += 0.9 * br; p.head.y += 1.2 * (0.5 - 0.5 * cos(2 * t - 0.08));
+    const a = win(t, 0.1, 0.4, 0.07), b = win(t, 0.6, 0.9, 0.07);
+    p.head.roll += 14 * DEG * a - 12 * DEG * b; p.head.x += 2 * a - 1.6 * b; p.head.pitch -= 4 * DEG * (a + b);
+    p.earL.pitch -= 8 * DEG; p.earR.pitch -= 8 * DEG; p.earL.splay += 6 * DEG * b; p.earR.splay += 6 * DEG * a;
+    p.eyes.open = 1.08 - bump(t, 0.5, 0.03);
+    p.tail.curlSide += 16 * DEG * sin(t - 0.1); p.tail.side += 4 * DEG * sin(t);
+    return p;
+  }
+  const SITS = [sit, sitTall, sitLoaf, sitLazy, sitCurious];
+
+  // The same pose seen from the other side: the cat turned the other way still shows its face.
+  function mirror(p) {
+    const q = clone(p);
+    for (const j of ['root', 'pelvis', 'chest', 'head']) for (const c of ['x', 'roll', 'yaw']) if (c in q[j]) q[j][c] = -q[j][c];
+    const sw = (a, b) => { const A = q[a]; q[a] = q[b]; q[b] = A; };
+    sw('legFL', 'legFR'); sw('legBL', 'legBR'); sw('earL', 'earR');
+    for (const l of ['legFL', 'legFR', 'legBL', 'legBR']) q[l].x = -q[l].x;
+    q.tail.side = -q.tail.side; q.tail.curlSide = -q.tail.curlSide; q.eyes.lookX = -q.eyes.lookX;
+    return q;
+  }
+
   // ---------------------------------------------------------------- sleep
   // Curled to the cat's left: that side faces the viewer in the hero direction, so the face shows.
   const SLEEP = make({
@@ -441,6 +508,40 @@
     return p;
   }
   const stretch = (t) => stretchAt(t, 0);
+  // More stretches, held in place (none holds anything): the controller picks one for a timed stretch.
+  // Back arch: up on straight legs, back humped, head low, tail up.
+  const ARCH = over(STAND, { pelvis: { y: 34, z: -14 }, chest: { y: 33, z: 12 }, head: { y: 44, z: 25, yaw: 0.2, pitch: 8 * DEG },
+    legFL: { x: 7, z: 14 }, legFR: { x: -7, z: 14 }, legBL: { x: 7, z: -13 }, legBR: { x: -7, z: -13 },
+    earL: { pitch: 18 * DEG, splay: 10 * DEG }, earR: { pitch: 18 * DEG, splay: 10 * DEG },
+    tail: { lift: 82 * DEG, curlUp: 18 * DEG, side: 0, curlSide: 0 }, eyes: { open: 0.35 } });
+  function stretchArch(t) {
+    const p = clone(ARCH), up = 0.5 - 0.5 * cos(t);
+    p.pelvis.y += 2.5 * up; p.chest.y += 3 * up; p.head.y -= 2 * up; p.root.squash = 1 + 0.03 * up;
+    p.tail.curlSide += 8 * DEG * Math.sin(t * 160) * up;              // tail quivers at the top
+    return p;
+  }
+  // Hind legs: leans forward and pushes one back leg out behind, then the other.
+  const LEAN = over(STAND, { pelvis: { y: 26, z: -13 }, chest: { y: 25, z: 17 }, head: { y: 46, z: 29, yaw: 0, pitch: -4 * DEG },
+    legFL: { z: 20 }, legFR: { z: 20 }, earL: { pitch: 8 * DEG }, earR: { pitch: 8 * DEG },
+    tail: { lift: 25 * DEG, curlUp: 30 * DEG, side: 0, curlSide: 0 }, eyes: { open: 0.3 } });
+  function stretchBack(t) {
+    const p = clone(LEAN), a = win(t, 0.06, 0.44, 0.09), b = win(t, 0.56, 0.94, 0.09);
+    p.legBR.z -= 20 * a; p.legBR.y += 6 * a; p.legBL.z -= 20 * b; p.legBL.y += 6 * b;
+    p.pelvis.x += 1.5 * a - 1.5 * b; p.tail.side += 10 * DEG * (b - a);
+    return p;
+  }
+  // Yawn: sits up, tips the head back and opens wide, eyes shut, ears back.
+  const YAWN = over(SIT, { head: { y: 64, z: 10, yaw: 0.25, roll: 0.05, pitch: -0.34 }, chest: { y: 35 } });
+  function stretchYawn(t) {
+    const p = clone(YAWN), o = win(t, 0.18, 0.62, 0.1);
+    p.mouth.open = 0.95 * o; p.head.pitch -= 0.12 * o; p.head.y += 1.5 * o;
+    p.earL.pitch += 24 * DEG * o; p.earR.pitch += 24 * DEG * o; p.earL.splay += 10 * DEG * o; p.earR.splay += 10 * DEG * o;
+    p.eyes.open = 1 - 0.98 * win(t, 0.14, 0.7, 0.06);
+    p.legFL.z += 4 * o; p.legFR.z += 4 * o;                           // front paws push forward a little
+    p.tail.curlUp += 30 * DEG * o;
+    return p;
+  }
+  const STRETCHES = { arch: stretchArch, back: stretchBack, yawn: stretchYawn };
 
   // ---------------------------------------------------------------- meow
   // One scream: everything follows a single envelope, so the controller can lay it over any other clip and hold it.
@@ -537,6 +638,6 @@
     nuzzle:   { label: 'Nuzzle',      duration: 2.2,  loop: false, frames: 32, pose: nuzzle, next: 'idle' },
     stalk:    { label: 'Stalk',       duration: 2.0,  loop: false, frames: 32, pose: stalk, next: 'idle' },
   };
-  g.CatClips = { clips, scream, meowAt, MEOW, stretchAt, names: Object.keys(clips), strideLength: { walk: WALK.stride, run: RUN.stride } };
+  g.CatClips = { clips, scream, meowAt, MEOW, stretchAt, SITS, STRETCHES, mirror, names: Object.keys(clips), strideLength: { walk: WALK.stride, run: RUN.stride } };
   if (typeof module !== 'undefined') module.exports = g.CatClips;
 })(typeof globalThis !== 'undefined' ? globalThis : window);
