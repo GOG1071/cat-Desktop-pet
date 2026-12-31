@@ -3,7 +3,7 @@
 //! for an `Err` or a panic and returns the type's zero. All engine calls happen on ONE thread (the render thread).
 
 use crate::audio::{self, Audio};
-use crate::Engine;
+use crate::{Engine, Recorded};
 use jni::errors::ErrorPolicy;
 use jni::objects::{JFloatArray, JObject, JString};
 use jni::strings::JNIString;
@@ -206,6 +206,35 @@ pub extern "system" fn Java_com_catcursorpet_app_engine_NativeEngine_nativeRende
     guard(env, |env| {
         let e = engine(h)?;
         Ok(render(env, e, id, &surface, left_px, top_px)?)
+    })
+}
+
+/// Fills `out` with the display list of window `id` for the hardware-canvas path (`Engine::record`). Returns the number of
+/// floats written; `0` = nothing changed since the last frame of this window and `surface_key` (draw nothing); a negative
+/// `-n` = `out` is too small, `n` floats are needed (nothing was marked drawn: grow the array and call again).
+#[no_mangle]
+pub extern "system" fn Java_com_catcursorpet_app_engine_NativeEngine_nativeRecord<'l>(
+    env: EnvUnowned<'l>,
+    _this: JObject<'l>,
+    h: jlong,
+    id: jint,
+    left_px: jint,
+    top_px: jint,
+    surface_key: jint,
+    out: JFloatArray<'l>,
+) -> jint {
+    guard(env, |env| {
+        let e = engine(h)?;
+        let cap = out.len(env)?;
+        // The key is only compared for equality: the Kotlin generation counter of the window's Surface.
+        match e.record(id, left_px, top_px, surface_key as u32 as usize, cap)? {
+            Recorded::Same => Ok(0),
+            Recorded::TooSmall(n) => Ok(-(n as jint)),
+            Recorded::Wrote(n) => {
+                out.set_region(env, 0, &e.display_list()[..n])?;
+                Ok(n as jint)
+            }
+        }
     })
 }
 

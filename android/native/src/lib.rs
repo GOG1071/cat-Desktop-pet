@@ -3,7 +3,8 @@
 //!
 //! Keys the crate reads from the create/config JSON besides the engine's own (A8 tuning, stripped before the engine
 //! sees them): `renderScaleCap` and `followReleaseMs` (both required at create), `clickRipples` is forced off (A4),
-//! `renderer` = `auto` | `gpu` | `cpu` (optional, default `auto`, see `gpu`).
+//! `renderer` = `auto` | `canvas` | `gpu` | `cpu` (optional, default `auto` = `canvas`: Kotlin replays `Engine::record`;
+//! `gpu` and `cpu` go through `nativeRender`, see `gpu`).
 
 pub mod audio;
 pub mod gpu;
@@ -48,6 +49,21 @@ pub struct Engine {
     renderer: gpu::Mode,
     /// Why the GPU path was given up (`auto` only); the CPU path draws until `renderer` is set again.
     gpu_off: Option<String>,
+    /// The display list of the last `record`, reused every frame (Kotlin reads it with `display_list`).
+    dl: cat_engine::render::dlist::DisplayList,
+    /// (frames, seconds) of `record` since the last `canvas timing:` line.
+    record_acc: (u32, f64),
+}
+
+/// What `Engine::record` did.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Recorded {
+    /// Nothing changed since the last frame of this window and surface: draw nothing.
+    Same,
+    /// The list (`Engine::display_list`) holds this many floats and is ready to replay.
+    Wrote(usize),
+    /// The caller's array is too small: it needs this many floats. Nothing was committed; record again with a bigger one.
+    TooSmall(usize),
 }
 
 fn number(m: &serde_json::Map<String, Value>, key: &str) -> Result<Option<f64>, String> {
@@ -91,6 +107,8 @@ impl Engine {
             gpu: gpu::Gpu::default(),
             renderer: renderer_of(obj)?.unwrap_or(gpu::Mode::Auto),
             gpu_off: None,
+            dl: cat_engine::render::dlist::DisplayList::new(),
+            record_acc: (0, 0.0),
         };
         e.set_screen(w_px, h_px, density);
         e.config(config)?;
@@ -154,11 +172,11 @@ impl Engine {
 
     /// `true` while windows are drawn on the GPU: the mode allows it and it has not been given up.
     pub fn gpu_wanted(&self) -> bool {
-        self.renderer != gpu::Mode::Cpu && self.gpu_off.is_none()
+        self.renderer == gpu::Mode::Gpu && self.gpu_off.is_none()
     }
 
-    /// The GPU path failed with `reason`. `gpu` mode: the error goes on to Kotlin. `auto`: log it, drop every GPU surface,
-    /// and draw with the CPU path from now on (the next `render` redraws everything).
+    /// The GPU path failed with `reason`. `gpu` mode: the error goes on to Kotlin. Any other mode never starts the GPU; if it
+    /// is asked anyway: log it, drop every GPU surface, and draw with the CPU path from now on.
     pub fn gpu_failed(&mut self, reason: String) -> Result<(), String> {
         if self.renderer == gpu::Mode::Gpu {
             return Err(format!("gpu renderer: {reason}"));
@@ -224,6 +242,40 @@ impl Engine {
         self.density.min(self.scale_cap)
     }
 
+    /// Records window `id` as a display list (canvas path) unless nothing changed (`skip`, same rule as `render`). `surface`
+    /// identifies the Surface (Kotlin bumps it for a new one). `capacity` is the length of Kotlin's float array; on
+    /// `TooSmall` the window is not marked drawn, so the retry records it again.
+    pub fn record(&mut self, id: i32, left: i32, top: i32, surface: usize, capacity: usize) -> Result<Recorded, String> {
+        let mut dl = std::mem::take(&mut self.dl);
+        let mut out = Recorded::Same;
+        let mut took = 0.0;
+        let r = self.render(id, left, top, surface, Box::new(()), |item, _, _, density, k| {
+            let t0 = std::time::Instant::now();
+            cat_engine::render::dlist::record_item(&mut dl, item, (left as f64 / density, top as f64 / density), k);
+            took = t0.elapsed().as_secs_f64();
+            let n = dl.data().len();
+            out = if n > capacity { Recorded::TooSmall(n) } else { Recorded::Wrote(n) };
+            Ok(n <= capacity)
+        });
+        self.dl = dl;
+        r?;
+        if matches!(out, Recorded::Wrote(_)) {
+            let (n, s) = (self.record_acc.0 + 1, self.record_acc.1 + took);
+            self.record_acc = if n < 240 {
+                (n, s)
+            } else {
+                logcat::info(&format!("canvas timing: record {:.2}ms (avg of {n} frames, last list {} floats)", s * 1e3 / n as f64, self.dl.data().len()));
+                (0, 0.0)
+            };
+        }
+        Ok(out)
+    }
+
+    /// The list of the last `record` that returned `Wrote` or `TooSmall`.
+    pub fn display_list(&self) -> &[f32] {
+        self.dl.data()
+    }
+
     pub fn recs(&self) -> &[Rec] {
         &self.recs
     }
@@ -257,6 +309,7 @@ impl Engine {
         match (&self.gpu_off, self.renderer, self.gpu.adapter()) {
             (Some(why), _, _) => format!("cpu (gpu unavailable: {why})"),
             (None, gpu::Mode::Cpu, _) => "cpu".into(),
+            (None, gpu::Mode::Auto | gpu::Mode::Canvas, _) => "canvas".into(),
             (None, _, Some(a)) => format!("gpu {a}"),
             (None, _, None) => "gpu (not started yet)".into(),
         }
@@ -315,17 +368,35 @@ mod tests {
     }
 
     #[test]
-    fn renderer_key_picks_the_path_and_a_gpu_failure_falls_back_only_in_auto() {
+    fn renderer_key_picks_the_path_and_only_gpu_mode_starts_the_gpu() {
         let with = |r: &str| Engine::new(1, json!({"mode": "roam", "renderScaleCap": 1.5, "followReleaseMs": 3000, "renderer": r}), 1080, 2400, 2.75);
         assert!(with("vulkan").is_err(), "an unknown renderer is an error, not a default");
         assert!(!with("cpu").unwrap().gpu_wanted(), "cpu mode never starts the GPU");
-        let mut auto = with("auto").unwrap();
-        assert!(auto.gpu_wanted());
-        auto.gpu_failed("no Vulkan".into()).expect("auto falls back");
-        assert!(!auto.gpu_wanted(), "after the failure the CPU path draws");
-        assert!(auto.probe_json().contains("cpu (gpu unavailable: no Vulkan)"), "the probe line says why");
-        auto.config(json!({"renderer": "gpu"})).unwrap();
-        assert!(auto.gpu_wanted(), "setting the renderer again retries the GPU");
-        assert!(auto.gpu_failed("no Vulkan".into()).is_err(), "gpu mode has no fallback");
+        assert!(!with("auto").unwrap().gpu_wanted(), "auto is the hardware canvas, not the GPU path");
+        assert!(!with("canvas").unwrap().gpu_wanted());
+        let mut e = with("gpu").unwrap();
+        assert!(e.gpu_wanted());
+        assert!(e.gpu_failed("no Vulkan".into()).is_err(), "gpu mode has no fallback");
+    }
+
+    #[test]
+    fn record_writes_a_list_then_says_same_and_a_too_small_array_does_not_mark_the_window_drawn() {
+        let mut e = Engine::new(1, cfg(), 1080, 2400, 2.75).expect("create");
+        let mut now = 1000.0;
+        for _ in 0..5 {
+            now += 33.0;
+            e.step(33.0, now).expect("step");
+        }
+        let n = match e.record(0, 10, 20, 1, usize::MAX).unwrap() {
+            Recorded::Wrote(n) => n,
+            other => panic!("first record must write, got {other:?}"),
+        };
+        println!("cat display list: {n} floats ({} KiB)", n * 4 / 1024);
+        assert_eq!(e.display_list().len(), n);
+        assert_eq!(e.display_list()[0], cat_engine::render::dlist::VERSION);
+        assert_eq!(e.record(0, 10, 20, 1, usize::MAX).unwrap(), Recorded::Same, "unchanged window: nothing to draw");
+        assert_eq!(e.record(0, 11, 20, 1, 8).unwrap(), Recorded::TooSmall(n), "a small array is reported, not truncated");
+        assert!(matches!(e.record(0, 11, 20, 1, n).unwrap(), Recorded::Wrote(_)), "the retry records again");
+        assert!(e.record(7, 0, 0, 1, n).is_err(), "unknown window is an error");
     }
 }

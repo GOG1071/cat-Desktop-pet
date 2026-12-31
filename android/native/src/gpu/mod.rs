@@ -14,8 +14,10 @@ use std::ptr::NonNull;
 /// `renderer` in the config JSON (tuning.json): which draw path to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// GPU when it starts and keeps working, else the CPU path (the reason is logged).
+    /// The default: the same as `Canvas` (Kotlin replays `Engine::record`; a `lockHardwareCanvas` failure switches to `Cpu`).
     Auto,
+    /// The host replays a recorded display list on `Surface.lockHardwareCanvas()` (`Engine::record`); `render` is not used.
+    Canvas,
     /// GPU only: a failure is an error, no fallback.
     Gpu,
     /// tiny-skia only.
@@ -26,9 +28,10 @@ impl Mode {
     pub fn parse(s: &str) -> Result<Mode, String> {
         match s {
             "auto" => Ok(Mode::Auto),
+            "canvas" => Ok(Mode::Canvas),
             "gpu" => Ok(Mode::Gpu),
             "cpu" => Ok(Mode::Cpu),
-            other => Err(format!("config.renderer must be \"auto\", \"gpu\" or \"cpu\", got {other:?}")),
+            other => Err(format!("config.renderer must be \"auto\", \"canvas\", \"gpu\" or \"cpu\", got {other:?}")),
         }
     }
 }
@@ -101,6 +104,7 @@ mod tests {
     #[test]
     fn renderer_modes_parse_and_anything_else_is_an_error() {
         assert_eq!(Mode::parse("auto"), Ok(Mode::Auto));
+        assert_eq!(Mode::parse("canvas"), Ok(Mode::Canvas));
         assert_eq!(Mode::parse("gpu"), Ok(Mode::Gpu));
         assert_eq!(Mode::parse("cpu"), Ok(Mode::Cpu));
         assert!(Mode::parse("vulkan").is_err());
