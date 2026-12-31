@@ -8,7 +8,7 @@ arch=('x86_64')
 url="https://github.com/GOG1071/cat-cursor-linux-focus"
 license=('MIT')
 depends=('webkit2gtk-4.1' 'gtk3' 'gtk-layer-shell' 'webkitgtk-6.0' 'gtk4' 'gtk4-layer-shell'
-         'libayatana-appindicator' 'gst-plugins-good' 'libpulse' 'libx11')
+         'libayatana-appindicator' 'gst-plugins-good' 'libpulse' 'libx11' 'vulkan-icd-loader')
 makedepends=('cargo')
 options=('!lto' '!debug')
 install=cat-cursor-pet.install

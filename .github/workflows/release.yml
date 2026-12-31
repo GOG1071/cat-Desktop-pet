@@ -77,8 +77,10 @@ jobs:
       - name: Check it installs
         run: |
           sudo apt-get install -y ./dist/*.deb
-          ldd /usr/bin/CatCursorPet /usr/bin/CatCursorPetOverlay | tee ldd.txt
+          ldd /usr/bin/CatCursorPet /usr/bin/CatCursorPetOverlay /usr/bin/CatCursorPetNative | tee ldd.txt
           ! grep -q "not found" ldd.txt
+          # The native helper draws without a web view or GTK.
+          ! ldd /usr/bin/CatCursorPetNative | grep -E "libwebkit|libgtk"
       - uses: actions/upload-artifact@v4
         with: { name: deb, path: dist/*.deb }
 
@@ -90,7 +92,7 @@ jobs:
       - name: Install build dependencies
         run: |
           pacman -Syu --noconfirm --needed git rust webkit2gtk-4.1 gtk3 gtk-layer-shell webkitgtk-6.0 gtk4 \
-            gtk4-layer-shell libayatana-appindicator gst-plugins-good libpulse libx11
+            gtk4-layer-shell libayatana-appindicator gst-plugins-good libpulse libx11 vulkan-icd-loader
           useradd -m builder
       - uses: actions/checkout@v4
       - name: Build package
@@ -100,8 +102,10 @@ jobs:
       - name: Check it installs
         run: |
           pacman -U --noconfirm packaging/linux/*.pkg.tar.zst
-          ldd /usr/bin/CatCursorPet /usr/bin/CatCursorPetOverlay | tee ldd.txt
+          ldd /usr/bin/CatCursorPet /usr/bin/CatCursorPetOverlay /usr/bin/CatCursorPetNative | tee ldd.txt
           ! grep -q "not found" ldd.txt
+          # The native helper draws without a web view or GTK.
+          ! ldd /usr/bin/CatCursorPetNative | grep -E "libwebkit|libgtk"
       - uses: actions/upload-artifact@v4
         with: { name: arch, path: packaging/linux/*.pkg.tar.zst }
 

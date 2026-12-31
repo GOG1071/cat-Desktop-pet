@@ -277,9 +277,11 @@ fn build_native_overlay(
     Overlay::Native { win: overlay_win, wv: overlay_wv }
 }
 
-/// The overlay for `settings.renderer`. Wayland: the GTK4 helper process, unless the GTK3 overlay
-/// was chosen or the helper cannot start. `generation` marks the helper's exit message, so the exit
-/// of a replaced helper can be told from the current one's.
+/// The overlay for `settings.renderer`, and the backend that really draws it. Wayland layer-shell:
+/// a helper process, native then WebKit then GTK3 (`floor` is the best tier left after a failure this
+/// session); X11 and GNOME use the GTK3 overlay. A helper that cannot start falls to the next tier, logged
+/// and put in `notice` for the toast. `generation` marks the helper's exit message, so the exit of a
+/// replaced helper can be told from the current one's.
 #[cfg(target_os = "linux")]
 fn build_linux_overlay(
     event_loop: &tao::event_loop::EventLoopWindowTarget<UserEvent>,
@@ -287,26 +289,36 @@ fn build_linux_overlay(
     proxy: &EventLoopProxy<UserEvent>,
     bounds: RectPx,
     data_dir: &PathBuf,
-    renderer: &str,
+    settings: &Settings,
+    floor: overlay::helper::Backend,
+    notice: &mut Option<String>,
     generation: u64,
     log_path: &PathBuf,
-) -> Overlay {
-    if platform::uses_layer_shell() && renderer != config::RENDERER_GTK3 {
+) -> (Overlay, overlay::helper::Backend) {
+    use overlay::helper::Backend;
+    let mut tier = Backend::wanted(&settings.renderer, &settings.pet_kind).max(floor);
+    while platform::uses_layer_shell() {
+        let Some(binary) = tier.binary() else { break };
         let p = proxy.clone();
-        let started = overlay::helper::Helper::spawn(data_dir, renderer, move |line| {
+        let started = overlay::helper::Helper::spawn(binary, data_dir, &settings.renderer, move |line| {
             let msg = line.unwrap_or_else(|| json!({ "t": "overlayExit", "gen": generation }).to_string());
             let _ = p.send_event(UserEvent::PetIpc(msg));
         });
         match started {
             Ok(h) => {
                 h.set_rect(bounds);
-                log_line(log_path, "Overlay: GTK4 helper process started.");
-                return Overlay::Helper(h);
+                log_line(log_path, &format!("Overlay: {} helper ({}) started.", tier.label(), binary));
+                return (Overlay::Helper(h), tier);
             }
-            Err(e) => log_line(log_path, &format!("Overlay helper failed to start ({}); using the GTK3 overlay", e)),
+            Err(e) => {
+                let next = tier.next().unwrap_or(Backend::Gtk3);
+                log_line(log_path, &format!("Overlay: {} helper ({}) failed to start ({}); falling back to {}", tier.label(), binary, e, next.label()));
+                *notice = Some(format!("The {} renderer could not start; using {}", tier.label(), next.label()));
+                tier = next;
+            }
         }
     }
-    build_native_overlay(event_loop, web_ctx_pet, proxy, bounds, log_path)
+    (build_native_overlay(event_loop, web_ctx_pet, proxy, bounds, log_path), Backend::Gtk3)
 }
 
 fn main() {
@@ -411,9 +423,15 @@ fn main() {
     // The renderer to return to if the one just picked dies before its page is ready.
     #[cfg(target_os = "linux")]
     let mut renderer_before_switch: Option<String> = None;
+    // The best backend still allowed this session: it drops after a helper fails and returns with a renderer pick.
     #[cfg(target_os = "linux")]
-    let mut overlay = build_linux_overlay(
-        &event_loop, &mut web_ctx_pet, &proxy, current_bounds, &data_dir, &settings.renderer, overlay_gen, &log_path,
+    let mut backend_floor = overlay::helper::Backend::Native;
+    // Set when a fallback happened; the next "ready" shows it as the toast.
+    #[cfg(target_os = "linux")]
+    let mut fallback_notice: Option<String> = None;
+    #[cfg(target_os = "linux")]
+    let (mut overlay, mut backend) = build_linux_overlay(
+        &event_loop, &mut web_ctx_pet, &proxy, current_bounds, &data_dir, &settings, backend_floor, &mut fallback_notice, overlay_gen, &log_path,
     );
     #[cfg(not(target_os = "linux"))]
     let overlay = build_native_overlay(&event_loop, &mut web_ctx_pet, &proxy, current_bounds, &log_path);
@@ -535,8 +553,8 @@ fn main() {
                     overlay.end_page();
                     drop(std::mem::replace(&mut web_ctx_pet, WebContext::new(Some(data_dir.join("webview2")))));
                 }
-                overlay = build_linux_overlay(
-                    _target, &mut web_ctx_pet, &proxy, target_bounds, &data_dir, &settings.renderer, overlay_gen, &log_path,
+                (overlay, backend) = build_linux_overlay(
+                    _target, &mut web_ctx_pet, &proxy, target_bounds, &data_dir, &settings, backend_floor, &mut fallback_notice, overlay_gen, &log_path,
                 );
                 overlay_win_id = overlay.window_id();
             }};
@@ -800,6 +818,10 @@ fn main() {
                                 let label = config::RENDERERS.iter().find(|(k, _)| *k == settings.renderer).map_or("", |(_, l)| *l);
                                 toast = format!("Renderer: {}", label);
                             }
+                            #[cfg(target_os = "linux")]
+                            if let Some(n) = fallback_notice.take() {
+                                toast = n;
+                            }
                             overlay.eval_config(&settings, Some(&toast), false);
                             if let Some((cx, cy)) = platform::get_cursor_pos() {
                                 overlay.eval_fast(&format!("m:{},{}", cx, cy));
@@ -812,6 +834,22 @@ fn main() {
                         // A helper we replaced, not the current one.
                         #[cfg(target_os = "linux")]
                         Some("overlayExit") if v.get("gen").and_then(|x| x.as_u64()) != Some(overlay_gen) => {}
+                        #[cfg(target_os = "linux")]
+                        // A helper died before or after its first frame: log why, then the next backend for this session.
+                        #[cfg(target_os = "linux")]
+                        Some("overlayExit") if backend.next().is_some() && (backend == overlay::helper::Backend::Native || renderer_before_switch.is_none()) => {
+                            let reason = overlay.exit_reason();
+                            let from = backend;
+                            let to = from.next().unwrap_or(overlay::helper::Backend::Gtk3);
+                            log_line(&log_path, &format!(
+                                "Overlay: {} helper exited {} ready ({}); falling back to {} for this session",
+                                from.label(), if pet_ready { "after" } else { "before" }, reason, to.label()
+                            ));
+                            fallback_notice = Some(format!("The {} renderer stopped ({}); using {}", from.label(), reason, to.label()));
+                            backend_floor = to;
+                            renderer_before_switch = None;
+                            restart_overlay!();
+                        }
                         #[cfg(target_os = "linux")]
                         Some("overlayExit") if renderer_before_switch.is_some() => {
                             let failed = std::mem::replace(&mut settings.renderer, renderer_before_switch.take().unwrap_or_default());
@@ -900,6 +938,8 @@ fn main() {
                                 }
                                 #[cfg(target_os = "linux")]
                                 let old_renderer = settings.renderer.clone();
+                                #[cfg(target_os = "linux")]
+                                let old_wanted = overlay::helper::Backend::wanted(&settings.renderer, &settings.pet_kind);
                                 apply_patch(patch, toast, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready);
                                 // X11 always draws with GTK3, so there is nothing to switch there.
                                 #[cfg(target_os = "linux")]
@@ -907,7 +947,16 @@ fn main() {
                                     log_line(&log_path, &format!("Renderer: {:?} -> {:?}", old_renderer, settings.renderer));
                                     // Picked again before the last pick was ready: keep the one known to work.
                                     renderer_before_switch.get_or_insert(old_renderer);
+                                    // A new pick tries the best backend again.
+                                    backend_floor = overlay::helper::Backend::Native;
                                     restart_overlay!();
+                                } else if platform::uses_layer_shell() {
+                                    // petKind crossed the VRM line: the native helper cannot draw a VRM pet.
+                                    let wanted = overlay::helper::Backend::wanted(&settings.renderer, &settings.pet_kind);
+                                    if wanted != old_wanted && wanted.max(backend_floor) != backend {
+                                        log_line(&log_path, &format!("Pet kind {:?}: overlay {} -> {}", settings.pet_kind, backend.label(), wanted.max(backend_floor).label()));
+                                        restart_overlay!();
+                                    }
                                 }
                             }
                         }

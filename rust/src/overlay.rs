@@ -1,7 +1,8 @@
 //! The cat overlay: the full-screen, click-through surface the cat is drawn in.
 //!
 //! - `Native`: a tao window with a wry web view (Windows, macOS, Linux/X11, and the fallback).
-//! - `Helper` (Linux/Wayland): the `CatCursorPetOverlay` process (overlay-gtk4), GTK4 + WebKit 6.
+//! - `Helper` (Linux/Wayland): a helper process. `CatCursorPetNative` (overlay-native, no web view) is the
+//!   default; `CatCursorPetOverlay` (overlay-gtk4, GTK4 + WebKit 6) is its fallback.
 //!   GTK3's web view copies every full-screen frame from the GPU back to the CPU before showing
 //!   it; GTK4 hands it to the compositor directly (measured: half the CPU, ~40% less GPU at 60 fps).
 
@@ -140,6 +141,15 @@ impl Overlay {
         }
     }
 
+    /// Linux: why a helper that has gone is gone (its exit code or signal); empty for a native window.
+    #[cfg(target_os = "linux")]
+    pub fn exit_reason(&self) -> String {
+        match self {
+            Overlay::Helper(h) => h.exit_reason(),
+            Overlay::Native { .. } => String::new(),
+        }
+    }
+
     /// The native window's id, for its OS move/resize events (the helper has none).
     pub fn window_id(&self) -> Option<WindowId> {
         match self {
@@ -183,18 +193,68 @@ pub mod helper {
     use std::io::{BufRead, BufReader, Write};
     use std::path::Path;
     use std::process::{Child, ChildStdin, Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    /// How the Linux overlay is drawn, best first. A failed backend falls to the next one for the session.
+    #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+    pub enum Backend {
+        /// `CatCursorPetNative`: drawn by the app itself, no web view.
+        Native,
+        /// `CatCursorPetOverlay`: GTK4 + WebKit 6.
+        WebKit,
+        /// The in-process GTK3/wry overlay.
+        Gtk3,
+    }
+
+    impl Backend {
+        /// The backend a setting asks for. The native helper has no VRM path, so a VRM pet uses WebKit.
+        pub fn wanted(renderer: &str, pet_kind: &str) -> Backend {
+            if renderer == crate::config::RENDERER_GTK3 {
+                Backend::Gtk3
+            } else if renderer.is_empty() && pet_kind != "vrm" {
+                Backend::Native
+            } else {
+                Backend::WebKit
+            }
+        }
+
+        /// The helper binary next to the executable, or None when the backend is in-process.
+        pub fn binary(self) -> Option<&'static str> {
+            match self {
+                Backend::Native => Some("CatCursorPetNative"),
+                Backend::WebKit => Some("CatCursorPetOverlay"),
+                Backend::Gtk3 => None,
+            }
+        }
+
+        pub fn label(self) -> &'static str {
+            match self {
+                Backend::Native => "native",
+                Backend::WebKit => "WebKit",
+                Backend::Gtk3 => "GTK3",
+            }
+        }
+
+        pub fn next(self) -> Option<Backend> {
+            match self {
+                Backend::Native => Some(Backend::WebKit),
+                Backend::WebKit => Some(Backend::Gtk3),
+                Backend::Gtk3 => None,
+            }
+        }
+    }
 
     pub struct Helper {
         stdin: RefCell<ChildStdin>,
-        child: Child,
+        child: RefCell<Child>,
         pub rect: Cell<RectPx>,
     }
 
     impl Helper {
-        /// Start `CatCursorPetOverlay` from next to this executable. Each stdout line is one page
+        /// Start the helper `binary` from next to this executable. Each stdout line is one page
         /// message; `on_line(None)` once the process has gone.
-        pub fn spawn(data_dir: &Path, renderer: &str, on_line: impl Fn(Option<String>) + Send + 'static) -> std::io::Result<Helper> {
-            let exe = std::env::current_exe()?.with_file_name("CatCursorPetOverlay");
+        pub fn spawn(binary: &str, data_dir: &Path, renderer: &str, on_line: impl Fn(Option<String>) + Send + 'static) -> std::io::Result<Helper> {
+            let exe = std::env::current_exe()?.with_file_name(binary);
             let mut cmd = Command::new(&exe);
             cmd.arg("--data-dir").arg(data_dir).stdin(Stdio::piped()).stdout(Stdio::piped());
             // The panel's choice beats an inherited GSK_RENDERER (Omarchy sets "gl" on NVIDIA).
@@ -211,13 +271,39 @@ pub mod helper {
                 }
                 on_line(None);
             });
-            Ok(Helper { stdin: RefCell::new(stdin), child, rect: Cell::new(RectPx { x: 0, y: 0, w: 1, h: 1 }) })
+            Ok(Helper { stdin: RefCell::new(stdin), child: RefCell::new(child), rect: Cell::new(RectPx { x: 0, y: 0, w: 1, h: 1 }) })
         }
 
         pub fn send(&self, line: &str) {
             let mut w = self.stdin.borrow_mut();
             if writeln!(w, "{}", line.replace('\n', " ")).and_then(|_| w.flush()).is_err() {
                 eprintln!("CatCursorPet: overlay process is gone");
+            }
+        }
+
+        /// Why the helper is gone: its exit code or signal. Called once its stdout has closed; a process
+        /// that is somehow still running after a second is killed so the caller can fall back.
+        pub fn exit_reason(&self) -> String {
+            use std::os::unix::process::ExitStatusExt;
+            let mut child = self.child.borrow_mut();
+            let deadline = Instant::now() + Duration::from_secs(1);
+            loop {
+                match child.try_wait() {
+                    Ok(Some(st)) => {
+                        return match (st.code(), st.signal()) {
+                            (Some(c), _) => format!("exit code {}", c),
+                            (None, Some(sig)) => format!("killed by signal {}", sig),
+                            _ => "unknown exit status".to_string(),
+                        }
+                    }
+                    Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(25)),
+                    Ok(None) => {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return "stdout closed but the process kept running; killed".to_string();
+                    }
+                    Err(e) => return format!("exit status unreadable: {}", e),
+                }
             }
         }
 
@@ -231,7 +317,7 @@ pub mod helper {
     impl Drop for Helper {
         fn drop(&mut self) {
             self.send("q");
-            let _ = self.child.wait();
+            let _ = self.child.borrow_mut().wait();
         }
     }
 }
