@@ -1,0 +1,21 @@
+{
+  "schema": "t1k-review-pack/1",
+  "slug": "android-overlay-pet",
+  "title": "Android floating overlay pet",
+  "kind": "feature",
+  "level": "big",
+  "status": "approved",
+  "approver": "ai",
+  "created": "2026-12-31",
+  "approval": {
+    "by": "ai",
+    "date": "2026-12-31",
+    "evidence": "ai: compared with electron/panel.html, rust/src/config.rs, plans/native-linux-renderer/contract.md C1, plans/android-overlay-pet/contract.md rev 1",
+    "hash": "eb5dbda36e182c701c7124b9d1f5a4501369fac1e917bafe0a003748bfaa2c53",
+    "images": {
+      "overlay-wireframe.svg": "1c0b867d68aea7819aa16cb8378ae2a864d18a0cab2e64d7f5db3806fa84d0be",
+      "settings-wireframe.svg": "c293d1fd14925d3a58aa9e8995c46f972e92965b0a89e5320b619242787e9547"
+    },
+    "level": "big"
+  }
+}
