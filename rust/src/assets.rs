@@ -74,6 +74,10 @@ const PANEL_SHIM_TAG: &str = r#"<script>
   const metrics = () => post({ t: 'metrics', w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 });
   window.addEventListener('resize', metrics);
   window.addEventListener('DOMContentLoaded', metrics);
+  // Only the Linux host acts on this: its panel is a real window, moved by its header.
+  window.addEventListener('mousedown', (e) => {
+    if (e.button === 0 && e.target.closest('.header') && !e.target.closest('button')) post({ t: 'drag' });
+  });
 })();
 </script>"#;
 

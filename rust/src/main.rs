@@ -216,7 +216,7 @@ fn build_webview<'a>(builder: WebViewBuilder<'a>, win: &'a Window) -> wry::Resul
 
 /// The tao window + wry web view overlay (Windows, macOS, Linux/X11, and the Linux fallback).
 fn build_native_overlay(
-    event_loop: &tao::event_loop::EventLoop<UserEvent>,
+    event_loop: &tao::event_loop::EventLoopWindowTarget<UserEvent>,
     web_ctx_pet: &mut WebContext,
     proxy: &EventLoopProxy<UserEvent>,
     current_bounds: RectPx,
@@ -258,6 +258,38 @@ fn build_native_overlay(
     Overlay::Native { win: overlay_win, wv: overlay_wv }
 }
 
+/// The overlay for `settings.renderer`. Wayland: the GTK4 helper process, unless the GTK3 overlay
+/// was chosen or the helper cannot start. `generation` marks the helper's exit message, so the exit
+/// of a replaced helper can be told from the current one's.
+#[cfg(target_os = "linux")]
+fn build_linux_overlay(
+    event_loop: &tao::event_loop::EventLoopWindowTarget<UserEvent>,
+    web_ctx_pet: &mut WebContext,
+    proxy: &EventLoopProxy<UserEvent>,
+    bounds: RectPx,
+    data_dir: &PathBuf,
+    renderer: &str,
+    generation: u64,
+    log_path: &PathBuf,
+) -> Overlay {
+    if platform::uses_layer_shell() && renderer != config::RENDERER_GTK3 {
+        let p = proxy.clone();
+        let started = overlay::helper::Helper::spawn(data_dir, renderer, move |line| {
+            let msg = line.unwrap_or_else(|| json!({ "t": "overlayExit", "gen": generation }).to_string());
+            let _ = p.send_event(UserEvent::PetIpc(msg));
+        });
+        match started {
+            Ok(h) => {
+                h.set_rect(bounds);
+                log_line(log_path, "Overlay: GTK4 helper process started.");
+                return Overlay::Helper(h);
+            }
+            Err(e) => log_line(log_path, &format!("Overlay helper failed to start ({}); using the GTK3 overlay", e)),
+        }
+    }
+    build_native_overlay(event_loop, web_ctx_pet, proxy, bounds, log_path)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
 
@@ -279,6 +311,12 @@ fn main() {
     let show_panel_on_start = args.iter().any(|a| a == "--show-panel");
 
     if !platform::acquire_single_instance(allow_multi) {
+        // Already running: `--show-panel` (the launcher entry, or a compositor key) opens its panel.
+        #[cfg(target_os = "linux")]
+        if show_panel_on_start && !input_hook::send_toggle_panel() {
+            eprintln!("CatCursorPet is running but did not answer");
+            std::process::exit(1);
+        }
         return;
     }
 
@@ -348,34 +386,18 @@ fn main() {
 
     // 1. Transparent click-through overlay. Linux/Wayland: the GTK4 helper process (see overlay.rs).
     #[cfg(target_os = "linux")]
-    let helper = if platform::uses_layer_shell() {
-        let p = proxy.clone();
-        let started = overlay::helper::Helper::spawn(&data_dir, &settings.renderer, move |line| {
-            let msg = line.unwrap_or_else(|| r#"{"t":"overlayExit"}"#.to_string());
-            let _ = p.send_event(UserEvent::PetIpc(msg));
-        });
-        match started {
-            Ok(h) => {
-                h.set_rect(current_bounds);
-                log_line(&log_path, "Overlay: GTK4 helper process started.");
-                Some(h)
-            }
-            Err(e) => {
-                log_line(&log_path, &format!("Overlay helper failed to start ({}); using the GTK3 overlay", e));
-                None
-            }
-        }
-    } else {
-        None
-    };
+    let mut overlay_gen: u64 = 0;
+    // The renderer to return to if the one just picked dies before its page is ready.
     #[cfg(target_os = "linux")]
-    let overlay = match helper {
-        Some(h) => Overlay::Helper(h),
-        None => build_native_overlay(&event_loop, &mut web_ctx_pet, &proxy, current_bounds, &log_path),
-    };
+    let mut renderer_before_switch: Option<String> = None;
+    #[cfg(target_os = "linux")]
+    let mut overlay = build_linux_overlay(
+        &event_loop, &mut web_ctx_pet, &proxy, current_bounds, &data_dir, &settings.renderer, overlay_gen, &log_path,
+    );
     #[cfg(not(target_os = "linux"))]
     let overlay = build_native_overlay(&event_loop, &mut web_ctx_pet, &proxy, current_bounds, &log_path);
-    let overlay_win_id: Option<WindowId> = overlay.window_id();
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+    let mut overlay_win_id: Option<WindowId> = overlay.window_id();
     let mut target_bounds: RectPx = current_bounds;
     // How many times we re-assert the target rect if the OS moves/shrinks the overlay (DPI hops).
     let mut reapply_budget: u8 = 3;
@@ -383,15 +405,16 @@ fn main() {
     // doing it on every mouse move while dragging (60+/s) caused heavy stutter. Throttle it.
     let mut last_raise = Instant::now() - std::time::Duration::from_secs(5);
 
-    // 2. QuickPanel popover window
+    // 2. QuickPanel: a popover next to the tray, except on Linux where it is a normal movable window.
+    #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
     let mut pn_builder = WindowBuilder::new()
         .with_title("Cat Cursor Pet — Quick Panel")
         .with_transparent(true)
         .with_decorations(false)
-        .with_always_on_top(true)
+        .with_always_on_top(cfg!(not(target_os = "linux")))
         .with_resizable(false)
         .with_visible(false);
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(target_os = "windows")]
     {
         pn_builder = pn_builder.with_skip_taskbar(true);
     }
@@ -415,6 +438,11 @@ fn main() {
             let _ = proxy_panel.send_event(UserEvent::PanelIpc(req.body().clone()));
         })
         .with_url(&panel_url);
+    // A real window gets its frame from the window manager: drop the popover's own rounded card edge.
+    #[cfg(target_os = "linux")]
+    let panel_b = panel_b.with_initialization_script(
+        "addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent='.card{border:0;border-radius:0;box-shadow:none}';document.head.append(s)})",
+    );
     let panel_wv = build_webview(panel_b, &panel_win).expect("Failed to create QuickPanel WebView");
     log_line(&log_path, "Panel WebView built OK.");
 
@@ -465,8 +493,28 @@ fn main() {
         log_line(log_path, &format!("Applied overlay bounds: target={:?} actual={:?}", target, actual));
     };
 
-    event_loop.run(move |event, _, control_flow| {
+    event_loop.run(move |event, _target, control_flow| {
         *control_flow = ControlFlow::Wait;
+
+        // Replace the overlay with one drawn by `settings.renderer`; its page then sends "ready".
+        #[cfg(target_os = "linux")]
+        macro_rules! restart_overlay {
+            () => {{
+                pet_ready = false;
+                input_hook::set_yarn_hitboxes(&[]);
+                overlay_gen += 1;
+                // A web context accepts the pet:// protocol once, so the next GTK3 web view needs a new
+                // one. Only then: every context keeps its own WebKit processes.
+                if matches!(overlay, Overlay::Native { .. }) {
+                    overlay.end_page();
+                    drop(std::mem::replace(&mut web_ctx_pet, WebContext::new(Some(data_dir.join("webview2")))));
+                }
+                overlay = build_linux_overlay(
+                    _target, &mut web_ctx_pet, &proxy, target_bounds, &data_dir, &settings.renderer, overlay_gen, &log_path,
+                );
+                overlay_win_id = overlay.window_id();
+            }};
+        }
 
         let apply_patch = |patch: &Value,
                            toast: Option<String>,
@@ -554,17 +602,20 @@ fn main() {
         };
 
         match event {
+            // The window manager's own close (e.g. a close-window key) only hides the panel.
+            Event::WindowEvent {
+                window_id,
+                event: WindowEvent::CloseRequested,
+                ..
+            } if window_id == panel_win_id => panel_win.set_visible(false),
+            // Popover behaviour: clicking away closes it. The Linux panel is a real window and stays.
+            #[cfg(not(target_os = "linux"))]
             Event::WindowEvent {
                 window_id,
                 event: WindowEvent::Focused(false),
                 ..
             } if window_id == panel_win_id => {
-                // Linux: a <select> opens a GTK popup menu that takes focus; that is not "clicked away".
-                #[cfg(target_os = "linux")]
-                let popup_open = platform::popup_menu_open();
-                #[cfg(not(target_os = "linux"))]
-                let popup_open = false;
-                if !popup_open && panel_opened_at.elapsed().as_millis() > 400 {
+                if panel_opened_at.elapsed().as_millis() > 400 {
                     panel_win.set_visible(false);
                 }
             }
@@ -691,6 +742,14 @@ fn main() {
                     input_hook::stop();
                     *control_flow = ControlFlow::Exit;
                 }
+                #[cfg(target_os = "linux")]
+                HookEvent::TogglePanel => {
+                    if panel_win.is_visible() && panel_win.is_focused() {
+                        panel_win.set_visible(false);
+                    } else {
+                        show_quick_panel(&panel_win, &panel_wv, &settings, &mut panel_opened_at);
+                    }
+                }
                 HookEvent::Hotkey(digit) => {
                     trigger_digit(digit, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready);
                 }
@@ -704,15 +763,36 @@ fn main() {
                             reapply_budget = 3;
                             apply_bounds(&overlay, &settings, &mut target_bounds, &mut current_bounds, true, &log_path);
                             let mod_txt = if settings.hotkey_modifier == "ctrl_alt" { "Ctrl+Alt" } else { "Ctrl" };
-                            let toast = format!("Meow! (Rust Native) Use {}+1..9 or click the cat icon", mod_txt);
+                            #[allow(unused_mut)]
+                            let mut toast = format!("Meow! (Rust Native) Use {}+1..9 or click the cat icon", mod_txt);
+                            #[allow(unused_mut)]
+                            let mut first_start = true;
+                            #[cfg(target_os = "linux")]
+                            if overlay_gen > 0 {
+                                first_start = false;
+                                renderer_before_switch = None;
+                                let label = config::RENDERERS.iter().find(|(k, _)| *k == settings.renderer).map_or("", |(_, l)| *l);
+                                toast = format!("Renderer: {}", label);
+                            }
                             overlay.eval_config(&settings, Some(&toast), false);
                             if let Some((cx, cy)) = platform::get_cursor_pos() {
                                 overlay.eval_fast(&format!("m:{},{}", cx, cy));
                             }
-                            if show_panel_on_start {
+                            if show_panel_on_start && first_start {
                                 show_quick_panel(&panel_win, &panel_wv, &settings, &mut panel_opened_at);
                             }
                             log_line(&log_path, "PET READY! Overlay shown & click-through.");
+                        }
+                        // A helper we replaced, not the current one.
+                        #[cfg(target_os = "linux")]
+                        Some("overlayExit") if v.get("gen").and_then(|x| x.as_u64()) != Some(overlay_gen) => {}
+                        #[cfg(target_os = "linux")]
+                        Some("overlayExit") if renderer_before_switch.is_some() => {
+                            let failed = std::mem::replace(&mut settings.renderer, renderer_before_switch.take().unwrap_or_default());
+                            log_line(&log_path, &format!("Renderer {:?} failed to start; back to {:?}", failed, settings.renderer));
+                            config::save_settings(&data_dir, &settings, allow_multi);
+                            restart_overlay!();
+                            push_panel_state(&panel_wv, &settings);
                         }
                         Some("overlayExit") => {
                             log_line(&log_path, "The overlay process exited; quitting.");
@@ -792,7 +872,17 @@ fn main() {
                                 } else if let Some(sc) = patch.get("scale").and_then(|x| x.as_f64()) {
                                     toast = Some(format!("Size: {}%", (sc * 100.0).round()));
                                 }
+                                #[cfg(target_os = "linux")]
+                                let old_renderer = settings.renderer.clone();
                                 apply_patch(patch, toast, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready);
+                                // X11 always draws with GTK3, so there is nothing to switch there.
+                                #[cfg(target_os = "linux")]
+                                if settings.renderer != old_renderer && platform::uses_layer_shell() {
+                                    log_line(&log_path, &format!("Renderer: {:?} -> {:?}", old_renderer, settings.renderer));
+                                    // Picked again before the last pick was ready: keep the one known to work.
+                                    renderer_before_switch.get_or_insert(old_renderer);
+                                    restart_overlay!();
+                                }
                             }
                         }
                         Some("monitor") => {
@@ -822,6 +912,10 @@ fn main() {
                             }
                         }
                         Some("hide") => panel_win.set_visible(false),
+                        #[cfg(target_os = "linux")]
+                        Some("drag") => {
+                            let _ = panel_win.drag_window();
+                        }
                         Some("extra") => trigger_digit(EXTRA_ADD, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready),
                         Some("clearExtra") => trigger_digit(EXTRA_CLEAR, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready),
                         Some("quit") => {

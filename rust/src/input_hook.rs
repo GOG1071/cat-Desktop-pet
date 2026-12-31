@@ -15,6 +15,9 @@ pub enum HookEvent {
     Wheel(i32, i32),
     Volume(u8),
     Hotkey(u8),
+    /// `CatCursorPet --show-panel` was run while this instance was already up.
+    #[cfg(target_os = "linux")]
+    TogglePanel,
 }
 
 static HOTKEYS_ENABLED: AtomicBool = AtomicBool::new(true);
@@ -513,9 +516,20 @@ mod imp {
 /// since Wayland never gives apps global hotkeys: bind it in the compositor instead.
 #[cfg(target_os = "linux")]
 pub fn send_action(digit: u8) -> bool {
+    send_line(&digit.to_string())
+}
+
+/// Ask the running instance to open its panel (or close it, if it already has focus).
+#[cfg(target_os = "linux")]
+pub fn send_toggle_panel() -> bool {
+    send_line("panel")
+}
+
+#[cfg(target_os = "linux")]
+fn send_line(line: &str) -> bool {
     use std::io::Write;
     std::os::unix::net::UnixStream::connect(imp::action_socket_path())
-        .and_then(|mut s| s.write_all(format!("{}\n", digit).as_bytes()))
+        .and_then(|mut s| s.write_all(format!("{}\n", line).as_bytes()))
         .is_ok()
 }
 
@@ -607,7 +621,9 @@ mod imp {
             for stream in listener.incoming().flatten() {
                 let mut line = String::new();
                 if std::io::BufReader::new(stream).read_line(&mut line).is_ok() {
-                    if let Ok(d) = line.trim().parse::<u8>() {
+                    if line.trim() == "panel" {
+                        emit(HookEvent::TogglePanel);
+                    } else if let Ok(d) = line.trim().parse::<u8>() {
                         if d <= 9 && (d == 0 || HOTKEYS_ENABLED.load(Ordering::Relaxed)) {
                             emit(HookEvent::Hotkey(d));
                         }

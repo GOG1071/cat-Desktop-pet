@@ -130,6 +130,16 @@ impl Overlay {
         }
     }
 
+    /// Linux: stop the page's web process. Dropping a WebKitGTK view leaves it running.
+    #[cfg(target_os = "linux")]
+    pub fn end_page(&self) {
+        use webkit2gtk::WebViewExt;
+        use wry::WebViewExtUnix;
+        if let Overlay::Native { wv, .. } = self {
+            wv.webview().terminate_web_process();
+        }
+    }
+
     /// The native window's id, for its OS move/resize events (the helper has none).
     pub fn window_id(&self) -> Option<WindowId> {
         match self {

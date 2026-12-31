@@ -172,6 +172,10 @@ fn build(app: &gtk::Application, data_dir: Option<PathBuf>) {
 
     view.load_uri("pet://localhost/index.html");
     win.present();
+    // GTK silently falls back when the requested GSK_RENDERER does not work, so log the real one.
+    if let Some(r) = win.renderer() {
+        log_ipc(&format!("overlay: drawing with {}", r.type_().name()));
+    }
     watch_frames(&win);
 }
 

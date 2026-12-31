@@ -661,7 +661,7 @@ mod imp {
 mod imp;
 
 #[cfg(target_os = "linux")]
-pub use imp::{popup_menu_open, remember_overlay_rect, uses_layer_shell, set_follow_cursor_display, set_yarn_input_shape, CursorSource};
+pub use imp::{remember_overlay_rect, uses_layer_shell, set_follow_cursor_display, set_yarn_input_shape, CursorSource};
 
 pub use imp::{
     acquire_single_instance, apply_overlay_styles, configure_panel_styles, ensure_overlay_highest,

@@ -23,9 +23,30 @@ pub const COATS: &[CoatInfo] = &[
     CoatInfo { key: "grey", label: "Smoke Grey (Classic)" },
     CoatInfo { key: "cream", label: "Cream (Classic)" },
     CoatInfo { key: "tuxedo", label: "Tuxedo (Classic)" },
+    CoatInfo { key: "siamese", label: "Siamese (3D)" },
+    CoatInfo { key: "mainecoon", label: "Maine Coon (3D)" },
+    CoatInfo { key: "russianblue", label: "Russian Blue (3D)" },
+    CoatInfo { key: "tortie", label: "Tortoiseshell (3D)" },
+    CoatInfo { key: "sakura", label: "Sakura Fold (3D)" },
+    CoatInfo { key: "aurora", label: "Aurora Galaxy (3D)" },
+    CoatInfo { key: "goldkitsune", label: "Golden Kitsune (3D)" },
+    CoatInfo { key: "gingertux", label: "Ginger Tuxedo (3D)" },
+    CoatInfo { key: "silvertabby", label: "Silver Tabby (Classic)" },
+    CoatInfo { key: "chocolate", label: "Chocolate (Classic)" },
 ];
 
 pub const MODES: &[&str] = &["follow", "roam", "sleep"];
+
+/// Linux/Wayland overlay renderers: key and label. "" keeps GSK_RENDERER from the environment, or
+/// GTK's own pick; "gtk3" draws in the main process instead of the GTK4 helper.
+pub const RENDERERS: &[(&str, &str)] = &[
+    ("", "Default"),
+    ("gl", "OpenGL"),
+    ("vulkan", "Vulkan"),
+    ("cairo", "Software"),
+    (RENDERER_GTK3, "GTK3"),
+];
+pub const RENDERER_GTK3: &str = "gtk3";
 /// Extra cats beyond the main one; each redraws with the shared overlay, so this bounds the cost.
 pub const MAX_EXTRA_CATS: usize = 7;
 
@@ -122,7 +143,7 @@ pub struct Settings {
     pub show_bones: bool,
     /// Frame cap for drawing the cat; 0 = every display refresh.
     pub max_fps: u32,
-    /// Linux/Wayland: GTK4 renderer for the overlay process ("gl", "vulkan"; "" = GTK's default).
+    /// Linux/Wayland: how the overlay is drawn (a key of `RENDERERS`).
     /// Read at startup only.
     pub renderer: String,
     /// Linux "All monitors" mode: [x, y, w, h] of the monitor the cat was last on; it starts there.
@@ -200,7 +221,7 @@ impl Settings {
                 if v == 0 || (10..=240).contains(&v) { self.max_fps = v as u32; }
             }
             if let Some(v) = obj.get("renderer").and_then(|x| x.as_str()) {
-                if v.is_empty() || v == "gl" || v == "vulkan" { self.renderer = v.to_string(); }
+                if RENDERERS.iter().any(|(k, _)| *k == v) { self.renderer = v.to_string(); }
             }
             if let Some(list) = obj.get("extraCats").and_then(|x| x.as_array()) {
                 self.extra_cats = list.iter()

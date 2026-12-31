@@ -1,5 +1,6 @@
 //! Linux backend (GTK3 via tao).
-//! - Wayland: overlay + QuickPanel are wlr-layer-shell surfaces (Hyprland, Sway, KDE, ...), the only
+//! - The QuickPanel is an ordinary window. Not resizable, so tiling compositors float it.
+//! - Wayland: the overlay is a wlr-layer-shell surface (Hyprland, Sway, KDE, ...), the only
 //!   way to get a click-through, always-on-top, non-tiled full-monitor surface. Cursor position comes
 //!   from the Hyprland IPC socket (Wayland itself never exposes a global cursor).
 //! - X11: a normal override-style always-on-top window spanning the virtual screen; XQueryPointer.
@@ -113,7 +114,7 @@ fn monitor_for_rect(r: RectPx) -> Option<gdk::Monitor> {
 }
 
 /// Turn a (still unrealized) tao window into a layer surface. Idempotent.
-fn ensure_layer(win: &Window, layer: Layer, overlay: bool) {
+fn ensure_layer(win: &Window) {
     let gw = win.gtk_window();
     if gw.is_layer_window() {
         return;
@@ -124,23 +125,14 @@ fn ensure_layer(win: &Window, layer: Layer, overlay: bool) {
         return;
     }
     gw.init_layer_shell();
-    gw.set_layer(layer);
-    if overlay {
-        gw.set_namespace("cat-cursor-pet");
-        for e in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
-            gw.set_anchor(e, true);
-        }
-        // -1: cover the bar too (ignore other surfaces' exclusive zones) and reserve nothing.
-        gw.set_exclusive_zone(-1);
-        gw.set_keyboard_mode(KeyboardMode::None);
-    } else {
-        gw.set_namespace("cat-cursor-pet-panel");
-        gw.set_anchor(Edge::Top, true);
-        gw.set_anchor(Edge::Right, true);
-        gw.set_layer_shell_margin(Edge::Top, 8);
-        gw.set_layer_shell_margin(Edge::Right, 12);
-        gw.set_keyboard_mode(KeyboardMode::OnDemand);
+    gw.set_layer(Layer::Overlay);
+    gw.set_namespace("cat-cursor-pet");
+    for e in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
+        gw.set_anchor(e, true);
     }
+    // -1: cover the bar too (ignore other surfaces' exclusive zones) and reserve nothing.
+    gw.set_exclusive_zone(-1);
+    gw.set_keyboard_mode(KeyboardMode::None);
 }
 
 /// The overlay helper process lives outside this one; record where it was sent.
@@ -151,7 +143,7 @@ pub fn remember_overlay_rect(r: RectPx) {
 pub fn set_window_rect(win: &Window, r: RectPx) {
     *OVERLAY_RECT.lock().unwrap() = Some(r);
     if uses_layer_shell() {
-        ensure_layer(win, Layer::Overlay, true);
+        ensure_layer(win);
         if let Some(m) = monitor_for_rect(r) {
             win.gtk_window().set_monitor(&m);
         }
@@ -189,12 +181,10 @@ pub fn position_quick_panel(panel_win: &Window) {
     let pm = get_monitors_sorted()[0].clone();
     let w = 356;
     let h = (800).min(pm.work.h - 50).max(320);
-    if uses_layer_shell() {
-        ensure_layer(panel_win, Layer::Overlay, false);
-        let gw = panel_win.gtk_window();
-        gw.set_size_request(w, h);
-        gw.resize(w, h);
-        return;
+    // The size request is what a non-resizable GTK window goes by; on Wayland the compositor places it.
+    panel_win.gtk_window().set_size_request(w, h);
+    if panel_win.is_visible() {
+        return; // leave it where the user dragged it
     }
     let x = (pm.work.x + pm.work.w - w - 12).max(pm.work.x + 8);
     panel_win.set_outer_position(LogicalPosition::new(x as f64, (pm.work.y + 8) as f64));
@@ -223,29 +213,14 @@ pub fn set_yarn_input_shape(win: &Window, balls: &[(i32, i32, i32)]) {
 
 pub fn apply_overlay_styles(win: &Window) {
     if uses_layer_shell() {
-        ensure_layer(win, Layer::Overlay, true);
+        ensure_layer(win);
     }
     apply_input_shape(win);
 }
 
-pub fn configure_panel_styles(panel_win: &Window) {
-    if uses_layer_shell() {
-        ensure_layer(panel_win, Layer::Overlay, false);
-    }
-}
+pub fn configure_panel_styles(_panel_win: &Window) {}
 
 pub fn ensure_overlay_highest(_overlay_win: &Window, _panel_win: &Window) {}
-
-/// True while a popup window is on screen, such as WebKit's list for a <select> (tooltips excluded).
-pub fn popup_menu_open() -> bool {
-    gtk::Window::list_toplevels().iter().any(|w| {
-        w.downcast_ref::<gtk::Window>().is_some_and(|w| {
-            w.window_type() == gtk::WindowType::Popup && w.is_visible()
-                && gtk::glib::prelude::ObjectExt::type_(w).name() != "GtkTooltipWindow"
-        })
-    })
-}
-
 
 pub fn get_cursor_pos() -> Option<(i32, i32)> {
     CursorSource::new().query().map(|(x, y, _)| (x, y))

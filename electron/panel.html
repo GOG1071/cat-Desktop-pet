@@ -230,7 +230,7 @@
   </div>
 
   <div>
-    <div class="sec-title">3D breeds (6 unique shapes)</div>
+    <div class="sec-title">3D breeds (14)</div>
     <div class="grid-3" style="gap:4px;margin-bottom:7px">
       <button class="coat" data-coat="kitsune" style="background:linear-gradient(135deg,#fffdf8 52%,#e0443e 100%);color:#4a1114">Kitsune</button>
       <button class="coat" data-coat="mochi" style="background:linear-gradient(135deg,#fff2ee,#f9c5d1);color:#5c2436">Fold Mochi</button>
@@ -238,8 +238,16 @@
       <button class="coat" data-coat="ragdoll" style="background:linear-gradient(135deg,#fbf7f0 50%,#7b6258 100%);color:#2a201b">Ragdoll</button>
       <button class="coat" data-coat="shorthair" style="background:linear-gradient(135deg,#7d8b9e,#b6c3d4);color:#18202c">Shorthair</button>
       <button class="coat" data-coat="galaxy" style="background:linear-gradient(135deg,#1b1d3b,#5b3f9e);color:#ffe88a">Galaxy</button>
+      <button class="coat" data-coat="siamese" style="background:linear-gradient(135deg,#f4e9d8 55%,#4e3426 100%);color:#2a1a10">Siamese</button>
+      <button class="coat" data-coat="mainecoon" style="background:linear-gradient(135deg,#8a6a4e,#4e3826);color:#f6e2b0">Maine Coon</button>
+      <button class="coat" data-coat="russianblue" style="background:linear-gradient(135deg,#8995a8,#a9b5c7);color:#0f2a1a">Russian Blue</button>
+      <button class="coat" data-coat="tortie" style="background:linear-gradient(135deg,#3a2a26 45%,#d9782e 72%,#f0b060 100%);color:#fff2dc">Tortie</button>
+      <button class="coat" data-coat="sakura" style="background:linear-gradient(135deg,#f6e8f6,#e9a8d8);color:#4a2a5e">Sakura</button>
+      <button class="coat" data-coat="aurora" style="background:linear-gradient(135deg,#0f2a33,#2bb89a);color:#c8fff0">Aurora</button>
+      <button class="coat" data-coat="goldkitsune" style="background:linear-gradient(135deg,#f6c35a 55%,#c2321e 100%);color:#3a1404">Gold Kitsune</button>
+      <button class="coat" data-coat="gingertux" style="background:linear-gradient(135deg,#e28a3a 58%,#fff8ee 100%);color:#2a1404">Ginger Tux</button>
     </div>
-    <div class="sec-title">Classic coats (6)</div>
+    <div class="sec-title">Classic coats (8)</div>
     <div class="grid-6">
       <button class="coat" data-coat="black" style="background:#16161a;color:#eab73c">Black</button>
       <button class="coat" data-coat="orange" style="background:#ee8e35;color:#1b0d03">Orange</button>
@@ -247,6 +255,8 @@
       <button class="coat" data-coat="grey" style="background:#6e7480;color:#fef08a">Grey</button>
       <button class="coat" data-coat="cream" style="background:#f3dfc1;color:#4a3926">Cream</button>
       <button class="coat" data-coat="tuxedo" style="background:linear-gradient(135deg,#181a22 58%,#525866 100%);color:#4ade80">Tux</button>
+      <button class="coat" data-coat="silvertabby" style="background:linear-gradient(135deg,#c9ced6,#868d99);color:#1e2a1e">Silver</button>
+      <button class="coat" data-coat="chocolate" style="background:#5a3a28;color:#f2b35a">Choc</button>
     </div>
   </div>
 
@@ -270,11 +280,13 @@
       <button class="pill" data-fps="120">120</button>
       <button class="pill" data-fps="0">Max</button>
     </div>
-    <div class="sec-title" style="margin-top:8px">Renderer (applies after restart)</div>
-    <div class="grid-3">
-      <button class="pill" data-renderer="">Default</button>
+    <div class="sec-title" style="margin-top:8px">Renderer (Linux)</div>
+    <div class="grid-5">
+      <button class="pill" data-renderer="" title="Your desktop's setting, or GTK's own pick">Default</button>
       <button class="pill" data-renderer="gl">OpenGL</button>
       <button class="pill" data-renderer="vulkan">Vulkan</button>
+      <button class="pill" data-renderer="cairo" title="Drawn by the CPU: slow, for broken GPU drivers">Software</button>
+      <button class="pill" data-renderer="gtk3" title="The older overlay: uses more CPU">GTK3</button>
     </div>
   </div>
 
