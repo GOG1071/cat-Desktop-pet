@@ -5,7 +5,7 @@
 //! timeouts while visible, with a 30 s cooldown, so a low maxFps never triggers it.
 
 use super::state::{log, send, Host};
-use crate::compose::{frame_damage, merge, render_rects};
+use crate::compose::{frame_damage, merge, pick, render_rects, Pick};
 use crate::engine::draw_frame;
 use crate::protocol::READY_LINE;
 use calloop::timer::{TimeoutAction, Timer};
@@ -58,11 +58,11 @@ impl Host {
             }
         }
         let pool = self.pool.as_mut()?;
-        if let Some(i) = (0..self.bufs.len()).find(|&i| self.bufs[i].canvas(pool).is_some()) {
-            return Some(i);
-        }
-        if self.bufs.len() >= MAX_BUFFERS {
-            return None;
+        let held: Vec<bool> = self.bufs.iter().map(|b| b.canvas(pool).is_none()).collect();
+        match pick(&held, MAX_BUFFERS) {
+            Pick::Use(i) => return Some(i),
+            Pick::Skip => return None,
+            Pick::Alloc => {}
         }
         match pool.create_buffer(bw, bh, bw * 4, self.fmt.wl()) {
             Ok((b, _)) => {

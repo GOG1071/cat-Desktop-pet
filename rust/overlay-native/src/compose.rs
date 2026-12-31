@@ -184,3 +184,21 @@ impl DamageRing {
         std::mem::take(&mut self.pending[i])
     }
 }
+
+/// What to do for the next frame given which buffers the compositor still holds (`true` = held).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pick {
+    Use(usize),
+    Alloc,
+    /// All `max` buffers are held: skip the frame; the damage stays where it is (nothing was stepped).
+    Skip,
+}
+
+/// Pool of 2 in practice, 3 at most: a free existing buffer first, a new one only when all existing are held.
+pub fn pick(held: &[bool], max: usize) -> Pick {
+    match held.iter().position(|h| !h) {
+        Some(i) => Pick::Use(i),
+        None if held.len() < max => Pick::Alloc,
+        None => Pick::Skip,
+    }
+}
