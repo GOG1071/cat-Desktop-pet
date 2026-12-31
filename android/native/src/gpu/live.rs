@@ -147,19 +147,25 @@ impl Live {
             .into_iter()
             .find(|m| caps.alpha_modes.contains(m))
             .ok_or_else(|| format!("the surface offers neither PreMultiplied nor Inherit alpha ({:?}); a transparent overlay needs one ({})", caps.alpha_modes, self.adapter))?;
+        // Choreographer already paces frames; a Fifo acquire per window adds one
+        // vsync wait per cat window each frame.
+        let present_mode = [wgpu::PresentMode::Mailbox, wgpu::PresentMode::Immediate]
+            .into_iter()
+            .find(|m| caps.present_modes.contains(m))
+            .unwrap_or(wgpu::PresentMode::Fifo);
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
             width: w,
             height: h,
-            present_mode: wgpu::PresentMode::Fifo,
+            present_mode,
             color_space: wgpu::SurfaceColorSpace::Auto,
             desired_maximum_frame_latency: 2,
             alpha_mode,
             view_formats: vec![],
         };
         surface.configure(&dh.device, &config);
-        crate::logcat::info(&format!("gpu window {key:#x}: {w}x{h} {format:?} alpha {alpha_mode:?} (offered {:?})", caps.alpha_modes));
+        crate::logcat::info(&format!("gpu window {key:#x}: {w}x{h} {format:?} alpha {alpha_mode:?} (offered {:?}) present {present_mode:?} (offered {:?})", caps.alpha_modes, caps.present_modes));
         self.pipes.entry(format).or_insert_with(|| pipeline(&dh.device, &self.bgl, format));
         let view = texture(&dh.device, (w, h));
         let bg = bind(&dh.device, &self.bgl, &view);
@@ -201,6 +207,7 @@ impl Live {
         }
         let dh = &self.ctx.devices[self.dev_id];
         let win = self.wins.get_mut(&id).ok_or("no window")?;
+        let t0 = std::time::Instant::now();
         let st = match win.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t) => t,
             wgpu::CurrentSurfaceTexture::Suboptimal(t) => {
@@ -214,6 +221,7 @@ impl Live {
             }
             wgpu::CurrentSurfaceTexture::Validation => return Err("surface texture unusable: validation error".into()),
         };
+        let t1 = std::time::Instant::now();
         self.scene.reset();
         cat_engine::render::gpu::draw_item(&mut self.scene, item, origin, dpr);
         let params = RenderParams { base_color: vello::peniko::Color::TRANSPARENT, width: win.size.0, height: win.size.1, antialiasing_method: AaConfig::Area };
@@ -242,6 +250,23 @@ impl Live {
         dh.queue.submit([enc.finish()]);
         dh.queue.present(st);
         let _ = dh.device.poll(wgpu::PollType::Poll);
+        timing(t1 - t0, t1.elapsed());
         Ok(true)
     }
+}
+
+/// Logs the average swap-chain acquire and render+present time every 240 draws.
+fn timing(acquire: std::time::Duration, render: std::time::Duration) {
+    use std::cell::Cell;
+    thread_local!(static ACC: Cell<(u32, f64, f64)> = const { Cell::new((0, 0.0, 0.0)) });
+    ACC.with(|c| {
+        let (n, a, r) = c.get();
+        let (n, a, r) = (n + 1, a + acquire.as_secs_f64(), r + render.as_secs_f64());
+        if n < 240 {
+            c.set((n, a, r));
+            return;
+        }
+        crate::logcat::info(&format!("gpu timing: acquire {:.2}ms render+present {:.2}ms (avg of {n} draws)", a * 1e3 / n as f64, r * 1e3 / n as f64));
+        c.set((0, 0.0, 0.0));
+    });
 }
