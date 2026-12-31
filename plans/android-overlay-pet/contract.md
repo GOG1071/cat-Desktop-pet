@@ -1,7 +1,7 @@
 # Contract: Android overlay pet (rev 1, draft until phase 2 commits it)
 
 Owner: plan author (t1k-planner for this plan). Lanes (phases 3 and 4) never edit this file; a change request goes to
-the Owner, who re-briefs. Phase 1 fills the two values marked `<- phase 1`; phase 2 commits rev 1 before any lane
+the Owner, who re-briefs. Phase 1 filled the two values marked `<- phase 1` (A8); phase 2 commits rev 1 before any lane
 spawns. Checked by `android/native/tests/contract_test.rs` (A3, Rust side), `android/native/jni-exports.txt` (A2, both
 sides) and `android/ci/verify-release-build.sh` (A9).
 
@@ -152,7 +152,7 @@ threads share). An `AudioTrack` that fails to open logs one line and the Sound r
 
 `android/app/src/main/assets/tuning.json`, read by Kotlin at service start and passed where needed:
 `windowMarginDp 16`, `followReleaseMs 3000`, `playIdleMs 8000`, `longPressMs 500`, `batterySaverFps 15`,
-`frameBudgetMs 10`, `renderScaleCap <- phase 1`, `maxExtraCats <- phase 1`. Every value is `provisional` until
+`frameBudgetMs 10`, `renderScaleCap 1.5`, `maxExtraCats 0` (phase 1, Pixel 4 XL: no px met the D2 half-budget, so the lowest candidate; `progress/1-bench.md`). Every value is `provisional` until
 phase 5 measures it on a phone. Touch slop and double-tap timeout are the platform's (A3), not ours.
 
 ## A9. Versions, signing, artifacts
