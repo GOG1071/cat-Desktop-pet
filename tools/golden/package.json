@@ -1,0 +1,9 @@
+{
+  "name": "catpet-golden",
+  "private": true,
+  "type": "module",
+  "description": "Reference harness: renders and records the CURRENT www/ JS (goldens, traces, extents, asset dumps) for the native Linux renderer plan",
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.70"
+  }
+}

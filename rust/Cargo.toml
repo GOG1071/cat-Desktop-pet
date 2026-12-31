@@ -10,9 +10,13 @@ path = "src/main.rs"
 
 # Linux/Wayland draws the cat in a separate GTK4 process (overlay-gtk4): GTK4 + WebKit 6 hand frames
 # to the compositor directly, where GTK3 copies every full-screen frame back to the CPU.
+#
+# overlay-native (CatCursorPetNative) draws the cat itself, with no web view; cat-engine is its drawing and behaviour
+# library. overlay-native is a default member so `cargo build --release --locked` in packaging builds it; cat-engine
+# builds as its dependency. See plans/native-linux-renderer/.
 [workspace]
-members = ["overlay-gtk4"]
-default-members = [".", "overlay-gtk4"]
+members = ["overlay-gtk4", "cat-engine", "overlay-native"]
+default-members = [".", "overlay-gtk4", "overlay-native"]
 
 [dependencies]
 tao = "0.30"
@@ -54,3 +58,14 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+
+# The new crates and the raster library run hot loops (per-frame distance field): speed over size. The existing app and
+# helper stay at "z". lto = true above is fat LTO, so the native binary gets it at opt-level 3.
+[profile.release.package.cat-engine]
+opt-level = 3
+[profile.release.package.overlay-native]
+opt-level = 3
+[profile.release.package.tiny-skia]
+opt-level = 3
+[profile.release.package.tiny-skia-path]
+opt-level = 3
