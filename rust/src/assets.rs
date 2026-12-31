@@ -71,6 +71,8 @@ const PANEL_SHIM_TAG: &str = r#"<script>
     clearExtra: () => post({ t: 'clearExtra' }),
     quitApp: () => post({ t: 'quit' }),
     bindHyprland: () => post({ t: 'hyprBind' }),
+    checkUpdate: () => post({ t: 'updCheck' }),
+    installUpdate: () => post({ t: 'updInstall' }),
   };
   const metrics = () => post({ t: 'metrics', w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 });
   window.addEventListener('resize', metrics);

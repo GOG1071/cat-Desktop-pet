@@ -138,6 +138,10 @@ Download the latest pre-built binaries directly from **[Releases](https://github
 > 1. Right-click `CatCursorPet.app` → **Open** (or *System Settings → Privacy & Security → Open Anyway*).
 > 2. Grant **Accessibility** permission once (*System Settings → Privacy & Security → Accessibility → CatCursorPet*) to enable global clicks, trackpad rolling, Finder drag stretch, yarn click-blocking, and `Ctrl + 1..9` hotkeys.
 
+### 🔄 Updating
+
+Open the control panel and press **Check for updates**; if a newer version exists, **Update to vX** installs it and restarts the cat, with no browser needed. Linux packages are installed through `pkexec` (a normal password prompt), Windows and macOS replace the app in place, and a source checkout runs `git pull --ff-only` + `cargo build --release` (it refuses if the work tree has uncommitted changes).
+
 ---
 
 ## ✨ Features

@@ -309,6 +309,12 @@
     <button class="pill" id="btn-hypr" title="Adds a Hyprland key binding that opens this panel (backs up your config, then reloads Hyprland)">Add Super+Alt+C shortcut to Hyprland</button>
   </div>
 
+  <div id="row-upd" class="mon-row">
+    <span id="upd-ver">Version</span>
+    <button class="pill" id="btn-upd-check" title="Asks GitHub for the newest release for this install">Check for updates</button>
+    <button class="pill" id="btn-upd-install" hidden>Update</button>
+  </div>
+
   <div class="mon-row">
     <span>Monitor:</span>
     <select id="sel-mon"></select>
@@ -368,6 +374,7 @@
     if (!st) return;
     lastState = st;
     $('row-hypr').hidden = !st.hyprland;
+    if (st.version) $('upd-ver').textContent = 'Version ' + st.version;
     syncing = true;
     const s = st.settings;
     const picked = renderTabs(s);
@@ -454,6 +461,19 @@
   });
   bindChk('chk-auto', (v) => window.panelAPI.setAutoStart(v));
   $('btn-hypr').addEventListener('click', () => window.panelAPI.bindHyprland());
+  const updBusy = (b) => { $('btn-upd-check').disabled = b; $('btn-upd-install').disabled = b; };
+  $('btn-upd-check').addEventListener('click', () => { updBusy(true); window.panelAPI.checkUpdate(); });
+  $('btn-upd-install').addEventListener('click', () => { updBusy(true); window.panelAPI.installUpdate(); });
+  window.__updaterResult = (r) => {
+    $('status-text').textContent = r.msg;
+    $('dot').className = 'dot' + (r.stage === 'error' ? ' off' : '');
+    if (r.stage === 'progress' || r.stage === 'restart') return;
+    updBusy(false);
+    const btn = $('btn-upd-install');
+    btn.hidden = r.stage !== 'avail';
+    if (r.stage === 'avail') btn.textContent = 'Update to ' + (/^\d/.test(r.version) && r.version.indexOf(' ') < 0 ? 'v' : '') + r.version;
+    setTimeout(() => render(lastState), 8000);
+  };
   window.__hyprBindResult = (r) => {
     const el = $('status-text');
     el.textContent = r.msg;
