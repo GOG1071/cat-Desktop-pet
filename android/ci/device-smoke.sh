@@ -259,7 +259,7 @@ a shell settings put system user_rotation 0 >/dev/null; sleep 2
 # ---- 8. CPU of one roaming cat (acc. 13) -----------------------------------------------------------------------------
 pid=$(a shell pidof $PKG | awk '{print $1}')
 if [ -n "$pid" ]; then
-  fps=30 # Android default (contract A6); battery saver would cap it lower
+  fps=30 # the governor may run slower than the 60 default; the budget is defined at 30 fps (contract A5/A8)
   top=$(a shell top -b -n 5 -d 2 -p "$pid")
   cpu=$(echo "$top" | awk -v pid="$pid" '
     /%CPU/ { for (i = 1; i <= NF; i++) if ($i ~ /%CPU/) col = i; next }

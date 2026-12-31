@@ -111,8 +111,13 @@ outside play mode cats follow the finger only during a gesture that started on a
 
 ## A5. Frame loop, lifecycle, debug hooks
 
-- `Choreographer` on the render `HandlerThread`, throttled to `maxFps` (15, 30 or 60; default 30); battery saver on ->
-  15. Frames with no change (`nativeRender` returns false for every window) post nothing.
+- `Choreographer` on the render `HandlerThread`, throttled to `maxFps` (15, 30 or 60; default 60); battery saver on ->
+  15. The delivered rate is always an exact divisor of the display refresh rate (`Display.getRefreshRate`; 60 Hz: 60, 30,
+  20 fps), so frames land on a steady vsync multiple. `FrameGovernor` measures each frame's cost (EWMA) and steps the rate
+  down one divisor (not below 20 fps) when it exceeds `frameBudgetMs` scaled to the current frame interval
+  (`frameBudgetMs` is defined at 30 fps), and back up after 90 frames under 70% of the faster step's budget; `maxFps` is
+  the upper cap. The render thread runs at `THREAD_PRIORITY_DISPLAY`. Debug builds log `catpet: fps=<n> ...` on every
+  change. Frames with no change (`nativeRender` returns false for every window) post nothing.
 - Screen off (`ACTION_SCREEN_OFF`): loop stopped, `nativeVisible(false)`; screen on / user present: `nativeVisible(true)`,
   loop resumed. Rotation or display size change: `nativeResize`, windows re-placed.
 - Hide: windows removed, loop stopped, the World kept (positions kept); Show: windows re-added, loop resumed.
@@ -138,7 +143,7 @@ outside play mode cats follow the finger only during a gesture that started on a
 Shown: `coat`, `scale`, `sound`, `soundVolume`, `yarnEnabled`, `mode`, `reactClicks`, `showOutline`, `showShadow`,
 `maxFps`, `extraCats`. Not shown on Android (no meaning on a phone): `renderer`, `lastMonitor`, `cursorOffset`,
 `monitorIndex`, `hotkeysEnabled`, `hotkeyModifier`, `reactScroll`, `reactShake`, `clickRipples`, `showBones`,
-`petKind`/`vrmModel` (VRM is not ported). Android defaults: `scale 0.5`, `mode "roam"`, `maxFps 30`, extra cats at most
+`petKind`/`vrmModel` (VRM is not ported). Android defaults: `scale 0.5`, `mode "roam"`, `maxFps 60`, extra cats at most
 `maxExtraCats` (0 in v1, A8); everything else = `Settings::default()` (`rust/src/config.rs:164`).
 
 ## A7. Sound
@@ -155,7 +160,7 @@ threads share). An `AudioTrack` that fails to open logs one line and the Sound r
 
 `android/app/src/main/assets/tuning.json`, read by Kotlin at service start and passed where needed:
 `windowMarginDp 16`, `followReleaseMs 3000`, `playIdleMs 8000`, `longPressMs 500`, `batterySaverFps 15`,
-`frameBudgetMs 10`, `renderScaleCap 1.5`, `maxExtraCats 0`. Every value is `provisional` until phase 5 measures it on
+`frameBudgetMs 10` (ms of CPU per frame at 30 fps; the governor scales it to the current interval), `renderScaleCap 1.5`, `maxExtraCats 0`. Every value is `provisional` until phase 5 measures it on
 a phone, except the two below, which the Owner confirmed for v1.
 
 - Owner decision on phase 1 (Pixel 4 XL, `progress/1-bench.md`; no px met the D2 half-budget, so the rule gave the lowest

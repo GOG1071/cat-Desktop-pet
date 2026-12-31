@@ -20,6 +20,7 @@ import com.catcursorpet.app.gesture.GestureClassifier
 import com.catcursorpet.app.gesture.GestureOut
 import com.catcursorpet.app.gesture.Kind
 import com.catcursorpet.app.gesture.Target
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.min
@@ -138,10 +139,11 @@ class OverlayWindows(
     }
 
     private fun place(id: Int, x0: Float, y0: Float, x1: Float, y1: Float) {
-        val w = ceil(x1 - x0 + 2 * marginPx).toInt()
-        val h = ceil(y1 - y0 + 2 * marginPx).toInt()
+        val boxW = ceil(x1 - x0 + 2 * marginPx).toInt()
+        val boxH = ceil(y1 - y0 + 2 * marginPx).toInt()
         val win = windows[id]
         if (win == null) {
+            val (w, h) = if (id % 2 == 0) boxW to boxH else growYarn(boxW) to growYarn(boxH)
             val created = create(id, w, h)
             created.lp.x = floor(x0 - marginPx).toInt()
             created.lp.y = floor(y0 - marginPx).toInt()
@@ -150,6 +152,7 @@ class OverlayWindows(
             return
         }
         val lp = win.lp
+        val (w, h) = stableSize(id, boxW, boxH, lp.width, lp.height)
         val slack = marginPx / 2
         val inside = x0 >= lp.x + slack && x1 <= lp.x + lp.width - slack && y0 >= lp.y + slack && y1 <= lp.y + lp.height - slack
         if (inside && lp.width == w && lp.height == h) return
@@ -160,6 +163,20 @@ class OverlayWindows(
         }
         wm.updateViewLayout(win.root, lp)
     }
+
+    /**
+     * The window size to use for a record box of [boxW] x [boxH]. A cat's box is constant (CAT_BOX x scale x density),
+     * so only a rounding flip of a pixel or two is absorbed; a real change (scale, density) passes. The yarn box
+     * follows the ball and its tail, so the window only grows (with headroom) and never shrinks while it exists.
+     */
+    private fun stableSize(id: Int, boxW: Int, boxH: Int, curW: Int, curH: Int): Pair<Int, Int> =
+        if (id % 2 == 0) {
+            if (abs(boxW - curW) <= SIZE_TOLERANCE_PX && abs(boxH - curH) <= SIZE_TOLERANCE_PX) curW to curH else boxW to boxH
+        } else {
+            (if (boxW <= curW) curW else growYarn(boxW)) to (if (boxH <= curH) curH else growYarn(boxH))
+        }
+
+    private fun growYarn(needed: Int) = ceil(needed * YARN_HEADROOM).toInt()
 
     private fun bufferSize(px: Int) = ceil(px * bufferScale).toInt().coerceAtLeast(1)
 
@@ -247,5 +264,12 @@ class OverlayWindows(
                 is GestureOut.DoubleTap -> { CatLog.line("touch kind=DOUBLE target=CAT"); onDoubleTap() }
             }
         }
+    }
+
+    private companion object {
+        /** A cat window ignores a size change of this many px or fewer (float rounding of the same box). */
+        const val SIZE_TOLERANCE_PX = 2
+        /** The yarn window grows to this multiple of the box it needs, so a bouncing ball rarely resizes it. */
+        const val YARN_HEADROOM = 1.25f
     }
 }

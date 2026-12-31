@@ -1,28 +1,45 @@
 package com.catcursorpet.app.service
 
+import android.os.SystemClock
 import android.view.Choreographer
 
 /**
- * Choreographer-driven frame loop throttled to [fps] (contract A5). Create, start and stop it on the render thread
- * (the thread whose Looper owns the Choreographer). [onFrame] gets the frame time and the time since the last
- * delivered frame, both in ms.
+ * Choreographer-driven frame loop (contract A5). It wakes on every vsync and delivers a frame on every
+ * [FrameGovernor.skip]-th one, so the cadence is an exact divisor of the display rate. The governor steps the rate down
+ * when a frame costs more than the tuning budget and back up when there is headroom. Create, start and stop it on the
+ * render thread (the thread whose Looper owns the Choreographer). [onFrame] gets the frame time and the time since the
+ * last delivered frame, both in ms.
  */
-class FrameLoop(private val onFrame: (nowMs: Double, dtMs: Double) -> Unit) {
+class FrameLoop(
+    private val governor: FrameGovernor,
+    private val onFrame: (nowMs: Double, dtMs: Double) -> Unit,
+) {
     private val choreographer = Choreographer.getInstance()
     private var running = false
     private var lastNs = 0L
 
-    @Volatile var fps = 30
+    /** The user's `maxFps` (already capped by battery saver) and the display refresh rate; call on the render thread. */
+    fun configure(refreshHz: Float, capFps: Int) {
+        if (governor.configure(refreshHz, capFps)) {
+            CatLog.line("fps=${fmt(governor.fps)} refresh=${governor.refreshHz} cap=$capFps (configured)")
+        }
+    }
 
     private val callback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             if (!running) return
-            val interval = 1_000_000_000L / fps.coerceAtLeast(1)
-            // 10% slack so a 60 Hz display delivers 30 fps instead of skipping to 20.
-            if (lastNs == 0L || frameTimeNanos - lastNs >= interval - interval / 10) {
+            val vsyncNs = 1_000_000_000L / governor.refreshHz
+            val interval = vsyncNs * governor.skip
+            // Half a vsync of slack: the frame lands on the skip-th vsync, a late callback still delivers.
+            if (lastNs == 0L || frameTimeNanos - lastNs >= interval - vsyncNs / 2) {
                 val dt = if (lastNs == 0L) interval else frameTimeNanos - lastNs
                 lastNs = frameTimeNanos
+                val t0 = SystemClock.elapsedRealtimeNanos()
                 onFrame(frameTimeNanos / 1_000_000.0, minOf(dt / 1_000_000.0, MAX_DT_MS))
+                val cost = (SystemClock.elapsedRealtimeNanos() - t0) / 1_000_000.0
+                if (running && governor.record(cost)) {
+                    CatLog.line("fps=${fmt(governor.fps)} cost=${fmt(governor.smoothedCostMs)}ms (governor)")
+                }
             }
             if (running) choreographer.postFrameCallback(this)
         }
@@ -32,6 +49,7 @@ class FrameLoop(private val onFrame: (nowMs: Double, dtMs: Double) -> Unit) {
         if (running) return
         running = true
         lastNs = 0L
+        governor.resetSamples()
         choreographer.postFrameCallback(callback)
     }
 
@@ -39,6 +57,8 @@ class FrameLoop(private val onFrame: (nowMs: Double, dtMs: Double) -> Unit) {
         running = false
         choreographer.removeFrameCallback(callback)
     }
+
+    private fun fmt(v: Double) = "%.1f".format(v)
 
     private companion object {
         const val MAX_DT_MS = 100.0

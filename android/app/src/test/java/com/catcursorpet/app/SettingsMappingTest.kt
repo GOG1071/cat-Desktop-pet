@@ -11,7 +11,7 @@ class SettingsMappingTest {
         assertEquals("kitsune", c["coat"])
         assertEquals(0.5, c["scale"])
         assertEquals("roam", c["mode"])
-        assertEquals(30, c["maxFps"])
+        assertEquals(60, c["maxFps"])
         assertEquals(0.75, c["soundVolume"])
         assertEquals(true, c["sound"])
         assertEquals(true, c["yarnEnabled"])

@@ -32,7 +32,7 @@ object SettingsMapping {
     /** Every key the engine config carries, in order. */
     val KEYS = listOf(COAT, SCALE, SOUND, SOUND_VOLUME, YARN_ENABLED, MODE, REACT_CLICKS, SHOW_OUTLINE, SHOW_SHADOW, MAX_FPS, EXTRA_CATS)
 
-    // Android defaults (A6): scale 0.5, mode roam, maxFps 30; the rest = desktop `Settings::default()` (rust/src/config.rs:164).
+    // Android defaults (A6): scale 0.5, mode roam, maxFps 60; the rest = desktop `Settings::default()` (rust/src/config.rs:164).
     const val DEFAULT_COAT = "kitsune"
     const val DEFAULT_SCALE = "0.5"
     const val DEFAULT_SOUND = true
@@ -42,7 +42,7 @@ object SettingsMapping {
     const val DEFAULT_REACT_CLICKS = true
     const val DEFAULT_OUTLINE = false
     const val DEFAULT_SHADOW = false
-    const val DEFAULT_FPS = "30"
+    const val DEFAULT_FPS = "60"
     const val DEFAULT_EXTRA_CATS = 0
 
     /**

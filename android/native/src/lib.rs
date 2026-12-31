@@ -35,7 +35,8 @@ pub struct Engine {
     now_ms: f64,
     recs: Vec<Rec>,
     drawn: HashMap<i32, Drawn>,
-    scratch: surface::Scratch,
+    /// One scratch pixmap per window id (cat and yarn windows differ in size, so a shared one reallocates every frame).
+    scratch: HashMap<i32, surface::Scratch>,
 }
 
 fn number(m: &serde_json::Map<String, Value>, key: &str) -> Result<Option<f64>, String> {
@@ -68,7 +69,7 @@ impl Engine {
             now_ms: 0.0,
             recs: Vec::new(),
             drawn: HashMap::new(),
-            scratch: surface::Scratch::default(),
+            scratch: HashMap::new(),
         };
         e.set_screen(w_px, h_px, density);
         e.config(config)?;
@@ -185,7 +186,7 @@ impl Engine {
             return Ok(false);
         }
         let k = self.density.min(self.scale_cap);
-        present(&rec.item, &mut self.scratch, self.density, k)?;
+        present(&rec.item, self.scratch.entry(id).or_default(), self.density, k)?;
         self.drawn.insert(id, Drawn { item: rec.item.clone(), left, top, surface, _hold: hold });
         Ok(true)
     }

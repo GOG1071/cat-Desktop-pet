@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.DisplayMetrics
@@ -64,6 +65,15 @@ class PetService : Service() {
         handler.post { applyConfig() }
     }
 
+    /** Adaptive refresh rates change the display rate at run time; the loop re-fits its divisors. */
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == Display.DEFAULT_DISPLAY && engine != 0L) applyFps()
+        }
+    }
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -78,7 +88,7 @@ class PetService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        thread = HandlerThread("catpet-render").also { it.start() }
+        thread = HandlerThread("catpet-render", Process.THREAD_PRIORITY_DISPLAY).also { it.start() }
         handler = Handler(thread.looper)
         prefs = PreferenceManager.getDefaultSharedPreferences(this)
         val channel = NotificationChannel(CHANNEL, getString(R.string.notif_title), NotificationManager.IMPORTANCE_LOW)
@@ -135,13 +145,14 @@ class PetService : Service() {
             this, handler, tuning, d,
             touch = ::onTouch, onDoubleTap = ::startPlay, onPlayTouch = ::resetPlayIdle, onPlayStopped = ::playStopped,
         )
-        loop = FrameLoop(::onFrame)
+        loop = FrameLoop(FrameGovernor(tuning.frameBudgetMs.toDouble()), ::onFrame)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }
         ContextCompat.registerReceiver(this, receiver, filter, null, handler, ContextCompat.RECEIVER_NOT_EXPORTED)
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, handler)
         screenOn = getSystemService(PowerManager::class.java).isInteractive
         hidden = false; hiddenForNotification = false
         PetState.set(running = true, soundUnavailable = false)
@@ -183,6 +194,7 @@ class PetService : Service() {
         if (audio != 0L) runCatching { NativeEngine.nativeAudioDestroy(audio) }.onFailure { CatLog.error("audio destroy failed", it) }
         engine = 0L; audio = 0L
         prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        runCatching { getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener) }
         runCatching { unregisterReceiver(receiver) }
         PetState.set(running = false)
     }
@@ -270,8 +282,11 @@ class PetService : Service() {
     private fun applyFps() {
         val user = (prefs.getString(SettingsMapping.MAX_FPS, SettingsMapping.DEFAULT_FPS) ?: SettingsMapping.DEFAULT_FPS).toInt()
         val saver = getSystemService(PowerManager::class.java).isPowerSaveMode
-        loop?.fps = if (saver) minOf(user, tuning.batterySaverFps) else user
+        loop?.configure(refreshRate(), if (saver) minOf(user, tuning.batterySaverFps) else user)
     }
+
+    private fun refreshRate(): Float =
+        getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).refreshRate
 
     private fun resize() {
         if (engine == 0L) return
