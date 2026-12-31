@@ -1,0 +1,24 @@
+[package]
+name = "cat-engine"
+version = "0.1.0"
+edition = "2021"
+description = "Cat Cursor Pet engine without Wayland, GTK or a web view: behaviour, world and 2D drawing of the cat overlay (Linux native renderer)"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Raster. png-format is a default feature: the golden tests read and write PNG.
+tiny-skia = "0.12"
+# The toast text; resolves "Segoe UI", system-ui, sans-serif through fontconfig.
+cosmic-text = "0.19"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Self-hash check of the dumped assets (contract C3).
+sha2 = "0.11"
+
+# cosmic-text and sha2 are declared now and proven by dep_smoke (contract C4.7); the render lane (toast text) and the
+# asset loader use them, so the "unused dependency" warning is expected until phase 2.
+[lints.cargo]
+unused_dependencies = "allow"

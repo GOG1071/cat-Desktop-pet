@@ -1,0 +1,26 @@
+{
+ "version": 1,
+ "what": "toast pill fully shown, real WebKit (GTK4 helper, GskGLRenderer) in headless Sway, grim",
+ "text": "Renderer: Native",
+ "output": [
+  1920,
+  1080,
+  1
+ ],
+ "crop": {
+  "x": 780,
+  "y": 976,
+  "w": 360,
+  "h": 100
+ },
+ "background": "#000000",
+ "background_note": "sway bg needs swaybg, which is not installed here, so the headless output stays black (measured: toast_bg.png is all srgb(0,0,0))",
+ "css": "font 600 13px/1.3 \"Segoe UI\", system-ui, sans-serif; padding 8px 16px; radius 999px; bottom 36px; fade 0.22s ease",
+ "fc_match_system_ui": "LiberationSans-Regular.ttf: \"Liberation Sans\" \"Regular\"",
+ "fc_match_sans_serif": "LiberationSans-Regular.ttf: \"Liberation Sans\" \"Regular\"",
+ "fc_match_segoe_ui": "LiberationSans-Regular.ttf: \"Liberation Sans\" \"Regular\"",
+ "files": {
+  "toast_shown.png": "b0f880a2e56e3497ab2cc19202de97e72f7e783dfb5d6eb41a96711476aeae6b",
+  "toast_bg.png": "ab40f9bc8f3a70bfe4c64e1146f374889d9277fabfe3604d36d36e81f7d4883c"
+ }
+}

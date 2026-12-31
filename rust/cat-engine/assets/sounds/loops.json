@@ -1,0 +1,76 @@
+{
+ "sha256": "d71a29c69d9743da88c01d70ce6cc6b3ef06e4557f9849c0d0a38d01025546ee",
+ "source": "www/engine/sounds.js (loops: [start, length] in seconds)",
+ "loops": {
+  "roll": [
+   0.1,
+   0.46
+  ],
+  "purr": [
+   0.1,
+   8.03263
+  ],
+  "sleep": [
+   0.1,
+   5.37363
+  ]
+ },
+ "files": {
+  "meow1": {
+   "sha256": "263d28691651c4c534e61f6204881725c1981d0fda00fa96f7bd9582297602d1",
+   "bytes": 8927
+  },
+  "meow2": {
+   "sha256": "2abd7f59a801806b1aa9d3ce69c79d1ba7679f9c10abce23175e2b87f1e4f335",
+   "bytes": 11016
+  },
+  "meow3": {
+   "sha256": "4cdd52835990acb396fc3c35df68cd691247adb8ea71342f50a0a5d374935221",
+   "bytes": 9449
+  },
+  "meow4": {
+   "sha256": "092fd30653ef90f749d3695821359ee445084311da528bf18536b3d3f56833d6",
+   "bytes": 8143
+  },
+  "mew1": {
+   "sha256": "c6921e357c57844e47fe74351bf898bc17d15084bcc765e7b5b2dfa99540c849",
+   "bytes": 4225
+  },
+  "mew2": {
+   "sha256": "e6db24ae71847ebfa16c31b1df3f5141261d9e5635365b52589061a44ebfa466",
+   "bytes": 5270
+  },
+  "pat": {
+   "sha256": "6478a381296ffd33c5da5e820ee7561001f033b8e3e1b9fa4a822b1b76d4b644",
+   "bytes": 3441
+  },
+  "pats": {
+   "sha256": "b8aa1c71d67da947097c1b3e89ca2443e69368fe51f5f0b4f57869988bbdb596",
+   "bytes": 4225
+  },
+  "rub": {
+   "sha256": "18076ed6f9777f9347461e72947d6de2706a45ee97c9e84d036513e8ded5e22e",
+   "bytes": 5008
+  },
+  "drop": {
+   "sha256": "400c93ccaf5f5c48b1f933621113a032eabb39b01a50a475043c050d5b6d564e",
+   "bytes": 4486
+  },
+  "fall": {
+   "sha256": "06c8fe31f1ab1f3a843a19ff0bcce6e1fe3aa8c83739255dfbafd3973e780410",
+   "bytes": 25384
+  },
+  "roll": {
+   "sha256": "40d57af80201f73f5105cf7c6d5e3536bfefd9afa4b03185063b8babfdf918a2",
+   "bytes": 7359
+  },
+  "purr": {
+   "sha256": "0de1e191d5654c4fd7e12ca49ea48dba7bd4b763f30764fd24f40bd69d706769",
+   "bytes": 58192
+  },
+  "sleep": {
+   "sha256": "819ce88c4a114ee31cd85f74d452b5aa845ff9fcd96f0c56c186060d54b3726d",
+   "bytes": 39541
+  }
+ }
+}

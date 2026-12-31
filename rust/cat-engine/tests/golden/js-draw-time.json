@@ -1,0 +1,7 @@
+{
+ "what": "Rig.draw per cat, node + @napi-rs/canvas (Skia CPU), scale 1.6, outline+shadow on, 8 coats x 3 poses x 150",
+ "n": 3600,
+ "p50_ms": 2.58,
+ "p95_ms": 3.57,
+ "max_ms": 13.25
+}

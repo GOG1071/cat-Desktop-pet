@@ -1,7 +1,7 @@
 # Contract: native Linux overlay (cat-engine + overlay-native), rev 2
 
 Owner: plan author / phase 1 (tree root). Lanes never edit this file; a change request goes to the Owner, who
-re-briefs. Frozen only at the end of phase 1, after the stub crates compile and `dep_smoke` passes (N10).
+re-briefs. Frozen at the end of phase 1, after the stub crates compile and `dep_smoke` passes (N10): see `## Freeze` at the end.
 Checked by `rust/cat-engine/tests/contract_test.rs` (phase 1).
 
 ## C1. Process protocol (REUSE)
@@ -56,11 +56,15 @@ at the raster boundary.
 ```rust
 // contract.rs
 pub struct Rect { pub x0: f64, pub y0: f64, pub x1: f64, pub y1: f64 }       // surface-local CSS px
-pub const CAT_BOX: [f64; 4];      // per-scale cat damage box, measured in phase 1 (C4.5), >= JS catBox -130,-180,130,88
-pub struct Pose { /* mirrors www/engine/pose.js */ }
+pub const CAT_BOX: [f64; 4];      // cat damage box at scale 1 relative to the ground point; the box at scale s is each value * s; measured in
+                                  // phase 1 (C4.5) + 4 px, never below the JS catBox -130,-180,130,88 (see tests/golden/extents.json)
+pub struct Pose { /* mirrors www/engine/pose.js rest(): root, pelvis, chest, head, earL/R, legFL/FR/BL/BR, tail, eyes, mouth, spinner, shadow, fx;
+                    serde camelCase, legs renamed explicitly to pose.js's legFL/legFR/legBL/legBR; Pose::rest() == pose.js rest(), both checked by contract_test */ }
 pub struct DrawOpts { pub coat: String, pub scale: f64, pub px: f64, pub outline: bool, pub shadow: bool,
                       pub bones: bool, pub fx: Fx }                            // opts of draw(ctx,pose,opts), rig.js:1701
-pub struct YarnView { /* ball centre, radius, z, spin quaternion, tail points, colour: what yarn.draw reads, pet-app.js:307-376 */ }
+pub type Fx = bool;               // opts.fx !== false (rig.js:1701): only switches the effect layers; strengths are Pose::fx
+pub struct YarnView { pub x: f64, pub y: f64, pub z: f64, pub r: f64, pub m: [f64; 9] /* spin MATRIX b.m, row-major (the JS keeps no quaternion) */,
+                      pub tail: Vec<(f64, f64)> /* (x, z) floor points */ }   // what yarn.draw reads, pet-app.js:307-376; colours are constants of the drawing
 pub struct RippleView { pub x: f64, pub y: f64, pub s: f64, pub t: f64 }    // drawRipple, pet-app.js:1036-1048
 pub struct ToastView { pub text: String, pub shown_ms: f64, pub hide_ms: Option<f64> }   // pet-app.js:99-105
 pub enum Item { Cat(Pose, DrawOpts), Yarn(YarnView, bool /*outline*/, bool /*shadow*/), Ripple(RippleView) }
@@ -82,7 +86,9 @@ impl World { pub fn new(seed: u64) -> World; pub fn apply(&mut self, cmd: &HostC
              pub fn step(&mut self, dt: f64, now_ms: f64) -> StepOut; }
 ```
 - Drawing order is the JS rule, done in `World` (`pet-app.js:1190-1202`): key `c.y` for cats, `b.z*SE` for yarn,
-  `c.y - 0.5` when the cat holds or lies on it (`yarnUnder`); sort ascending.
+  `c.y - 0.5` when the cat holds or lies on it (`yarnUnder`); sort ascending. The JS draws every click ripple BEFORE
+  that sorted list (`pet-app.js:1184-1189`), so ripples are under all cats and balls: `World` puts `Item::Ripple` first in
+  `Frame::items`, then the sorted cats and yarn.
 - `World::step` never draws; the host composes `Frame` with `render::draw_item` (D9).
 - Coordinates: surface-local CSS px after `toLocal` (`pet-app.js:1004-1010`); the host multiplies by the buffer scale.
 - RNG: one seeded PRNG (mulberry32) replaces every `Math.random` (pet-app.js 29 sites, pet-social.js 10,
@@ -125,3 +131,32 @@ impl World { pub fn new(seed: u64) -> World; pub fn apply(&mut self, cmd: &HostC
 7. Dependencies (D8): phase 1 declares every planned crate and proves each with `dep_smoke`: tiny-skia (png-format),
    cosmic-text, serde_json, sha2; smithay-client-toolkit, calloop + calloop-wayland-source, wayland-protocols
    (xdg-output, wlr), memmap2/rustix, rodio + symphonia (mp3, gapless). A lane needing another crate stops and reports.
+
+## Phase 1 artifacts (formats the lanes read)
+
+All produced from the CURRENT `www/` by `tools/golden/` (Bun + `@napi-rs/canvas`), committed, hash-checked by `contract_test`.
+`bash tools/golden/accept-phase1.sh --regen` rebuilds them; a lane never regenerates to make a red test pass.
+
+- `rust/cat-engine/assets/coats.json`, `assets/sounds/*.mp3`, `assets/sounds/loops.json` (C3). Self hash: the file's first
+  key is `"sha256"`, the SHA-256 of the file's bytes with that value replaced by 64 zeros.
+- `tests/golden/manifest.json`: `poses` (pose name -> JS pose object, incl. `@rest`), `entries[]` with `file`, `sha256`,
+  `kind` = `cat | yarn | ripple | frame` and the parameters to re-render it. Cat images: canvas = `view` (CSS box
+  -150,-210..150,110 around the ground point) x px, drawn at scale 1, yaw -pi/4 unless the pose name says `@yawN`;
+  `px` is the device scale (1, 2, 3.2); `outline` and `shadow` are both on or both off. Yarn: `ball` is the exact `b`
+  state. Ripple: `t` is the page's own accumulated `r.t`, `(x, y, s)` the ripple, cropped 120x60 CSS px around it, the cat
+  not drawn. Frame: whole 1920x1080 surface at dpr 1 after 5 s of a scenario at seed 1, with the recorded inputs.
+- `tests/golden/extents.json` (C4.5) and `tests/golden/js-draw-time.json` (JS draw time, node + Skia, NOT WebKit).
+- `tests/golden/toast/{toast_shown.png,toast_bg.png,toast.json}` (C4.2): real WebKit, crop 780,976 360x100 of a 1920x1080
+  output, background black `#000000` (measured: headless Sway shows its `output * bg` colour only when `swaybg` is installed, and it is not here).
+- `tests/traces/<scenario>.json` + `manifest.json` (C4.4): 6 scenarios x 20 seeds x 10 s at 60 Hz. Each run holds
+  `config0` (the full config sent on `ready`), `inputs[]` (`{f, t, k: fast|config|action|resize, ...}`; apply the inputs
+  with `f == n` before stepping frame n+1; `t` is ms since `start_ms`), `transitions[]` (`{t, pet, kind:"state", from, to}`),
+  `events[]` (hit, meow, ready), `audio[]` (the WebAudio calls the page made: connect, set, start, stop, ramps, with the
+  buffer name), `toast[]`, `yarn_msgs[]` and `samples[]` every third frame (`pets[i] = [x, y, state, hotspotX, hotspotY]`,
+  `yarn[i] = [x, y, z]`). The page clock starts at `start_ms` = 1000; the PRNG is mulberry32(seed).
+
+## Freeze
+
+Frozen when `contract_test::contract_is_frozen` passes: it pins the SHA-256 of `contract.md` and of
+`rust/cat-engine/src/contract.rs`. A lane that needs a change sends a request to the Owner, who edits the file and re-pins
+in the same commit; a red freeze test is never fixed by re-pinning from a lane.

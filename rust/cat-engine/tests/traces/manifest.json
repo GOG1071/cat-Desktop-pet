@@ -1,0 +1,50 @@
+{
+ "version": 1,
+ "seconds": 10,
+ "fps": 60,
+ "seeds": 20,
+ "scenarios": {
+  "follow": {
+   "file": "follow.json",
+   "runs": 20,
+   "sha256": "b78d1d8b0ad53b297fb7073b5d19e861b6d01070ed5d9e3478d4b2be9104e467",
+   "transitions": 274,
+   "audio_ops": 40
+  },
+  "roam": {
+   "file": "roam.json",
+   "runs": 20,
+   "sha256": "035aa5743c887225747b6ee1a01b4f86f165d8720d861d73ebbc8df328da92ad",
+   "transitions": 225,
+   "audio_ops": 40
+  },
+  "social": {
+   "file": "social.json",
+   "runs": 20,
+   "sha256": "586e80068860bcdbe8c7a072512259219fefa60a35f03290939535edf668c9a3",
+   "transitions": 774,
+   "audio_ops": 40
+  },
+  "yarn": {
+   "file": "yarn.json",
+   "runs": 20,
+   "sha256": "818fe1a54aa6738e72df974ece74a54dd63f217906b2f45a186260923530aa7d",
+   "transitions": 221,
+   "audio_ops": 40
+  },
+  "drag": {
+   "file": "drag.json",
+   "runs": 20,
+   "sha256": "60f76ed631931fb3f2efbb7e8cb6e1e5adb09de1dd7dc89961fa4310abec3bea",
+   "transitions": 280,
+   "audio_ops": 40
+  },
+  "toast_sound": {
+   "file": "toast_sound.json",
+   "runs": 20,
+   "sha256": "2ae79941f979a5931e9087ae01e4c311a36645880a42ed928bb15ed78fe1e04f",
+   "transitions": 227,
+   "audio_ops": 780
+  }
+ }
+}
