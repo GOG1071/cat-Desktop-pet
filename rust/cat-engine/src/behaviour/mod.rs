@@ -7,6 +7,8 @@ pub mod rng;
 pub mod controller;
 pub mod shake;
 pub mod app;
+pub mod host;
+pub mod roam;
 pub mod social;
 pub mod sound;
 pub mod types;

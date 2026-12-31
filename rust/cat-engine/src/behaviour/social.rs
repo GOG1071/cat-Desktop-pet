@@ -53,7 +53,7 @@ pub struct Act {
 }
 
 impl Act {
-    fn new(kind: Kind, cats: Vec<u32>) -> Act {
+    pub(crate) fn new(kind: Kind, cats: Vec<u32>) -> Act {
         Act {
             uid: 0, kind, cats, phase: "", t0: 0.0, at: 0.0, done: Vec::new(), nuzzle: false, swats: 0, turn: 0, next: 0.0,
             chaser: 0, runner: 0, swaps: 0, cool_until: 0.0, flee_at: 0.0, land: (0.0, 0.0), landed: None, owner: 0, ball: 0,
@@ -63,17 +63,17 @@ impl Act {
 }
 
 impl World {
-    fn body(&self, pi: usize) -> (f64, f64) {
+    pub(crate) fn body(&self, pi: usize) -> (f64, f64) {
         self.pets[pi].frame_cat.as_ref().map_or((0.0, 0.0), |c| (c.x, c.y))
     }
-    fn hot(&self, pi: usize) -> (f64, f64) {
+    pub(crate) fn hot(&self, pi: usize) -> (f64, f64) {
         self.pets[pi].frame_cat.as_ref().map_or_else(|| self.body(pi), |c| c.hotspot)
     }
-    fn dist(&self, p: usize, q: usize) -> f64 {
+    pub(crate) fn dist(&self, p: usize, q: usize) -> f64 {
         let (a, b) = (self.body(p), self.body(q));
         (a.0 - b.0).hypot(a.1 - b.1)
     }
-    fn in_act(&self, id: u32) -> bool {
+    pub(crate) fn in_act(&self, id: u32) -> bool {
         self.acts.iter().any(|a| a.cats.contains(&id))
     }
     pub(crate) fn social_busy(&self, pi: usize) -> bool {
@@ -83,27 +83,27 @@ impl World {
         let p = &self.pets[pi];
         self.mode_of(pi) == Mode::Roam && p.demo.is_none() && p.held_yarn.is_none() && p.fetch.is_none()
     }
-    fn free(&self, pi: usize) -> bool {
+    pub(crate) fn free(&self, pi: usize) -> bool {
         let p = &self.pets[pi];
         self.roaming(pi) && !p.roam.napping && !p.roam.chasing_yarn && !self.social_busy(pi)
     }
-    fn asleep(&self, pi: usize) -> bool {
+    pub(crate) fn asleep(&self, pi: usize) -> bool {
         self.mode_of(pi) == Mode::Sleep || (self.roaming(pi) && self.pets[pi].roam.napping && !self.social_busy(pi))
     }
-    fn in_bounds(&self, x: f64, y: f64) -> (f64, f64) {
+    pub(crate) fn in_bounds(&self, x: f64, y: f64) -> (f64, f64) {
         (clamp(x, 80.0, 80.0f64.max(self.w - 80.0)), clamp(y, 100.0, 100.0f64.max(self.h - 90.0)))
     }
-    fn rnd_in(&self, a: f64, b: f64) -> f64 {
+    pub(crate) fn rnd_in(&self, a: f64, b: f64) -> f64 {
         a + self.rnd() * (b - a)
     }
 
-    fn drive(&mut self, pi: usize, x: f64, y: f64, speed: f64) {
+    pub(crate) fn drive(&mut self, pi: usize, x: f64, y: f64, speed: f64) {
         let h = self.hot(pi);
         let cur = self.pets[pi].drive.map_or(h, |d| d.cur);
         self.pets[pi].drive = Some(Drive { cur, goal: (x, y), speed });
     }
 
-    fn step_drive(&mut self, pi: usize, dt: f64, now: f64, ignore: &[u32]) {
+    pub(crate) fn step_drive(&mut self, pi: usize, dt: f64, now: f64, ignore: &[u32]) {
         let Some(mut d) = self.pets[pi].drive else { return };
         let sc = self.pets[pi].scale;
         let ok = self.pets[pi].frame_cat.as_ref().map_or(true, |c| c.away <= 40.0 * sc);
@@ -122,7 +122,7 @@ impl World {
         self.with_cat(pi, |c| c.pointer_move(d.cur.0, d.cur.1, now, true));
     }
 
-    fn arrived(&self, pi: usize) -> bool {
+    pub(crate) fn arrived(&self, pi: usize) -> bool {
         let p = &self.pets[pi];
         p.drive.is_some_and(|d| (d.goal.0 - d.cur.0).hypot(d.goal.1 - d.cur.1) < 12.0 * p.scale) && p.frame_cat.as_ref().is_some_and(|c| c.away < 36.0)
     }
@@ -163,7 +163,7 @@ impl World {
         }
     }
 
-    fn add_act(&mut self, mut a: Act, now: f64) -> bool {
+    pub(crate) fn add_act(&mut self, mut a: Act, now: f64) -> bool {
         a.uid = self.next_act_uid;
         self.next_act_uid += 1;
         a.t0 = now;
@@ -172,12 +172,12 @@ impl World {
         true
     }
 
-    fn restore(&mut self, pi: usize) {
+    pub(crate) fn restore(&mut self, pi: usize) {
         let k = if self.mode_of(pi) == Mode::Roam { 3.0 } else { 1.0 };
         self.pets[pi].cat.set_smoothness(k);
     }
 
-    fn finish(&mut self, a: &mut Act, now: f64, hold: Option<(u32, f64)>) {
+    pub(crate) fn finish(&mut self, a: &mut Act, now: f64, hold: Option<(u32, f64)>) {
         if let Some(i) = self.acts.iter().position(|x| x.uid == a.uid) {
             self.acts.remove(i);
         }
@@ -204,7 +204,7 @@ impl World {
     }
 
     /// Run each of a timeline's steps once, measured from a.at.
-    fn due(a: &mut Act, now: f64, times: &[f64]) -> Vec<usize> {
+    pub(crate) fn due(a: &mut Act, now: f64, times: &[f64]) -> Vec<usize> {
         let s = (now - a.at) / 1000.0;
         let mut out = Vec::new();
         for (i, &t) in times.iter().enumerate() {
@@ -217,7 +217,7 @@ impl World {
     }
 
     /// Meet face to face, side by side across the screen: left cat faces right.
-    fn meet(&mut self, a: usize, b: usize, gap: f64, speed: [f64; 2]) -> Vec<u32> {
+    pub(crate) fn meet(&mut self, a: usize, b: usize, gap: f64, speed: [f64; 2]) -> Vec<u32> {
         let (ba, bb) = (self.body(a), self.body(b));
         let ((l, r), (sl, sr)) = if ba.0 <= bb.0 { ((a, b), (speed[0], speed[1])) } else { ((b, a), (speed[1], speed[0])) };
         let (bl, br) = (self.body(l), self.body(r));
@@ -231,7 +231,7 @@ impl World {
         vec![self.pets[l].id, self.pets[r].id]
     }
 
-    fn face_off(&mut self, a: &Act) {
+    pub(crate) fn face_off(&mut self, a: &Act) {
         let (i, j) = (self.pidx(a.cats[0]), self.pidx(a.cats[1]));
         if let (Some(i), Some(j)) = (i, j) {
             let (bi, bj) = (self.body(i), self.body(j));
@@ -240,17 +240,17 @@ impl World {
         }
     }
 
-    fn both_arrived(&self, a: &Act) -> bool {
+    pub(crate) fn both_arrived(&self, a: &Act) -> bool {
         a.cats.iter().all(|&id| self.pidx(id).is_some_and(|i| self.arrived(i)))
     }
 
-    fn with_cat<R>(&mut self, pi: usize, f: impl FnOnce(&mut super::controller::Controller) -> R) -> R {
+    pub(crate) fn with_cat<R>(&mut self, pi: usize, f: impl FnOnce(&mut super::controller::Controller) -> R) -> R {
         let r = f(&mut self.pets[pi].cat);
         self.drain(pi);
         r
     }
 
-    fn flee_point(&mut self, runner: usize, chaser: usize) -> (f64, f64) {
+    pub(crate) fn flee_point(&mut self, runner: usize, chaser: usize) -> (f64, f64) {
         let (r, c, s) = (self.body(runner), self.body(chaser), self.pets[runner].scale);
         let mut pt = (0.0, 0.0);
         for i in 0..4 {
@@ -264,17 +264,17 @@ impl World {
         pt
     }
 
-    fn swat(&mut self, pi: usize) {
+    pub(crate) fn swat(&mut self, pi: usize) {
         // `Math.random() < 0.15 ? 'pawBoth' : Math.random() < 0.5 ? 'pawLeft' : 'pawRight'`
         let name = if self.rnd() < 0.15 { "pawBoth" } else if self.rnd() < 0.5 { "pawLeft" } else { "pawRight" };
         self.with_cat(pi, |c| c.trigger(name, None));
     }
 
-    fn trig(&mut self, pi: usize, name: &str) {
+    pub(crate) fn trig(&mut self, pi: usize, name: &str) {
         self.with_cat(pi, |c| c.trigger(name, None));
     }
 
-    fn start_act(&mut self, kind: &str, p: usize, q: usize, now: f64) -> bool {
+    pub(crate) fn start_act(&mut self, kind: &str, p: usize, q: usize, now: f64) -> bool {
         let (ps, qs) = (self.pets[p].scale, self.pets[q].scale);
         match kind {
             "greet" => {
@@ -320,7 +320,7 @@ impl World {
         }
     }
 
-    fn chase_of(&self, chaser: u32, runner: u32) -> Act {
+    pub(crate) fn chase_of(&self, chaser: u32, runner: u32) -> Act {
         let mut a = Act::new(Kind::Chase, vec![chaser, runner]);
         a.chaser = chaser;
         a.runner = runner;
@@ -457,7 +457,7 @@ impl World {
         }
     }
 
-    fn stroll_away(&mut self, pi: usize, from: (f64, f64), now: f64) {
+    pub(crate) fn stroll_away(&mut self, pi: usize, from: (f64, f64), now: f64) {
         let h = self.pets[pi].frame_cat.as_ref().map_or(from, |c| c.hotspot);
         let (mut dx, mut dy) = (h.0 - from.0, h.1 - from.1);
         let hd = dx.hypot(dy);
@@ -473,7 +473,7 @@ impl World {
         self.pets[pi].roam.next_at = now + ms + 1500.0;
     }
 
-    fn step_act(&mut self, a: &mut Act, now: f64) {
+    pub(crate) fn step_act(&mut self, a: &mut Act, now: f64) {
         match a.kind {
             Kind::Greet => self.step_greet(a, now),
             Kind::Play => self.step_play(a, now),
@@ -484,7 +484,7 @@ impl World {
         }
     }
 
-    fn step_greet(&mut self, a: &mut Act, now: f64) {
+    pub(crate) fn step_greet(&mut self, a: &mut Act, now: f64) {
         if a.phase == "meet" {
             if !self.both_arrived(a) && now - a.t0 < 12000.0 {
                 return;
@@ -518,7 +518,7 @@ impl World {
         }
     }
 
-    fn step_play(&mut self, a: &mut Act, now: f64) {
+    pub(crate) fn step_play(&mut self, a: &mut Act, now: f64) {
         if a.phase == "meet" {
             if !self.both_arrived(a) && now - a.t0 < 12000.0 {
                 return;
@@ -552,7 +552,7 @@ impl World {
         self.finish(a, now, Some((g, 4600.0)));
     }
 
-    fn step_chase(&mut self, a: &mut Act, now: f64) {
+    pub(crate) fn step_chase(&mut self, a: &mut Act, now: f64) {
         let (chaser, runner) = (self.pidx(a.chaser).expect("chaser"), self.pidx(a.runner).expect("runner"));
         if now < a.flee_at {
             self.pets[runner].drive = None;
@@ -586,7 +586,7 @@ impl World {
         self.pets[runner].drive = None;
     }
 
-    fn step_pounce(&mut self, a: &mut Act, now: f64) {
+    pub(crate) fn step_pounce(&mut self, a: &mut Act, now: f64) {
         let (p, q) = (self.pidx(a.cats[0]).expect("pouncer"), self.pidx(a.cats[1]).expect("target"));
         if a.phase == "approach" {
             if now - a.t0 > 15000.0 {
@@ -649,7 +649,7 @@ impl World {
         }
     }
 
-    fn step_steal(&mut self, a: &mut Act, now: f64) {
+    pub(crate) fn step_steal(&mut self, a: &mut Act, now: f64) {
         let p = self.pidx(a.cats[0]).expect("thief");
         let o = self.pidx(a.owner).expect("owner");
         if a.phase == "go" {
@@ -691,7 +691,7 @@ impl World {
         }
     }
 
-    fn step_nap(&mut self, a: &mut Act, now: f64) {
+    pub(crate) fn step_nap(&mut self, a: &mut Act, now: f64) {
         let p = self.pidx(a.cats[0]).expect("napper");
         let q = self.pidx(a.partner);
         let partner_ok = q.is_some_and(|q| self.mode_of(q) == Mode::Sleep || (self.roaming(q) && self.pets[q].roam.napping));

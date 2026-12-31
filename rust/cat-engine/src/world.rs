@@ -48,6 +48,7 @@ pub struct World {
     pub(crate) last_sent_balls: Option<Vec<[f64; 3]>>,
     pub(crate) yarn_msg: Option<serde_json::Value>,
     pub(crate) now_ms: f64,
+    pub(crate) clock_set: bool,
 }
 
 impl World {
@@ -75,6 +76,7 @@ impl World {
             last_sent_balls: None,
             yarn_msg: None,
             now_ms: 0.0,
+            clock_set: false,
         };
         // the main cat; extra cats arrive with the host's config
         let (coat, scale) = (world.cfg.coat.clone(), world.cfg.scale);
@@ -90,6 +92,7 @@ impl World {
 
     /// Applies one message from the main app at `now_ms` (the JS `performance.now()`).
     pub fn apply(&mut self, cmd: &HostCmd, now_ms: f64) {
+        self.rebase_clock(now_ms);
         self.now_ms = now_ms;
         match cmd {
             HostCmd::Fast(s) => self.on_fast_message(s, now_ms),
@@ -128,6 +131,7 @@ impl World {
 
     /// Advances by `dt` seconds (the JS caps it at 0.05) and returns what to draw and play.
     pub fn step(&mut self, dt: f64, now_ms: f64) -> StepOut {
+        self.rebase_clock(now_ms);
         self.now_ms = now_ms;
         // the 1.8 s toast timer fires before the frame
         if let Some(t) = self.toast.as_mut() {
@@ -236,7 +240,7 @@ impl World {
         let dpr = self.dpr;
         for p in &self.pets {
             let c = p.frame_cat.as_ref().expect("frame cat");
-            let opts = DrawOpts { coat: p.coat.clone(), scale: c.scale, px: c.scale * dpr, outline: self.cfg.show_outline, shadow: self.cfg.show_shadow, bones: self.cfg.show_bones, fx: true };
+            let opts = DrawOpts { x: c.x, y: c.y, view: Rect { x0: 0.0, y0: 0.0, x1: self.w, y1: self.h }, coat: p.coat.clone(), scale: c.scale, px: c.scale * dpr, outline: self.cfg.show_outline, shadow: self.cfg.show_shadow, bones: self.cfg.show_bones, fx: true };
             items.push((c.y, Item::Cat(to_pose(&c.pose), opts)));
             if yarn_on {
                 let k = if p.yarn_under { c.y - 0.5 } else { p.yarn.b.z * se() };

@@ -8,43 +8,22 @@ use super::yarn::{ce, se, Yarn};
 use crate::world::{coat_known, World};
 use serde_json::Value;
 
-const HERO: f64 = -std::f64::consts::PI / 4.0;
+pub(crate) const HERO: f64 = -std::f64::consts::PI / 4.0;
 pub const ROAM_WALK: f64 = 110.0;
 pub const ROAM_TROT: f64 = 300.0;
-const ROAM_TROT_CHANCE: f64 = 0.4;
-const ROAM_SMOOTHNESS: f64 = 3.0;
-const ROAM_NAP_MS: f64 = 15000.0;
-const ROAM_WAKE_STRETCH_MS: [f64; 2] = [1500.0, 5000.0];
-const ROAM_OTHER_YARN_CHANCE: f64 = 0.35;
-const FETCH_NEAR: f64 = 40.0;
-const FOLLOW_TROT_FROM: f64 = 160.0;
-const FOLLOW_WALK_BELOW: f64 = 70.0;
-const SHAKE_REACH: f64 = 180.0;
-const MAX_PETS: usize = 8;
-const YARN_BOUNCE: f64 = 0.85;
-
-/// JS unary plus on a string: a number, or NaN.
-fn num(s: Option<&&str>) -> f64 {
-    match s {
-        None => f64::NAN,
-        Some(s) => {
-            let t = s.trim();
-            if t.is_empty() { 0.0 } else { t.parse::<f64>().unwrap_or(f64::NAN) }
-        }
-    }
-}
+pub(crate) const ROAM_TROT_CHANCE: f64 = 0.4;
+pub(crate) const ROAM_SMOOTHNESS: f64 = 3.0;
+pub(crate) const ROAM_NAP_MS: f64 = 15000.0;
+pub(crate) const ROAM_WAKE_STRETCH_MS: [f64; 2] = [1500.0, 5000.0];
+pub(crate) const ROAM_OTHER_YARN_CHANCE: f64 = 0.35;
+pub(crate) const FETCH_NEAR: f64 = 40.0;
+pub(crate) const FOLLOW_TROT_FROM: f64 = 160.0;
+pub(crate) const FOLLOW_WALK_BELOW: f64 = 70.0;
+pub(crate) const SHAKE_REACH: f64 = 180.0;
+pub(crate) const MAX_PETS: usize = 8;
+pub(crate) const YARN_BOUNCE: f64 = 0.85;
 
 impl World {
-    pub(crate) fn rebase_clock(&mut self, now: f64) {
-        if self.clock_set {
-            return;
-        }
-        self.clock_set = true;
-        for p in self.pets.iter_mut() {
-            p.roam.next_at += now;
-        }
-    }
-
     pub(crate) fn is_main(&self, pi: usize) -> bool {
         pi == 0
     }
@@ -278,7 +257,7 @@ impl World {
     }
 
     // ------------------------------------------------------------------ Yarn grab (Alt + left drag) and demo
-    fn near_yarn(&self, pi: usize, x: f64, y: f64) -> bool {
+    pub(crate) fn near_yarn(&self, pi: usize, x: f64, y: f64) -> bool {
         if !self.cfg.yarn_enabled {
             return false;
         }
@@ -294,7 +273,7 @@ impl World {
 
     /// The cat whose yarn is under (x, y). `direct`: the host saw a click on a ball, so take the closest one even if
     /// the page's last-frame position has drifted out of reach.
-    fn yarn_at(&self, x: f64, y: f64, direct: bool) -> Option<usize> {
+    pub(crate) fn yarn_at(&self, x: f64, y: f64, direct: bool) -> Option<usize> {
         let (mut best, mut best_d) = (None, f64::INFINITY);
         for qi in 0..self.pets.len() {
             let o = self.pets[qi].yarn.center();
@@ -307,7 +286,7 @@ impl World {
         best
     }
 
-    fn start_yarn_demo(&mut self, pi: usize) {
+    pub(crate) fn start_yarn_demo(&mut self, pi: usize) {
         let now = self.now_ms;
         if !self.cfg.yarn_enabled {
             self.cfg.yarn_enabled = true;
