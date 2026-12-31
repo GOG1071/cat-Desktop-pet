@@ -76,7 +76,9 @@ fn main() {
         ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
         let (p50, p95) = (ms[ms.len() / 2], ms[(ms.len() - 1) * 95 / 100]);
         floats += dl.data().len();
-        println!("{}", json!({"pose": n, "coat": COATS[i % COATS.len()], "floats": dl.data().len(), "allocs": allocs, "bytes": bytes, "p50_ms": p50, "p95_ms": p95}));
+        // FNV-1a over the list's float bits: equal across CPUs (AVX2 vs NEON) means the melt loops agree bit for bit
+        let hash = dl.data().iter().fold(0xcbf29ce484222325u64, |h, v| (h ^ v.to_bits() as u64).wrapping_mul(0x100000001b3));
+        println!("{}", json!({"pose": n, "coat": COATS[i % COATS.len()], "floats": dl.data().len(), "hash": format!("{hash:016x}"), "allocs": allocs, "bytes": bytes, "p50_ms": p50, "p95_ms": p95}));
         all.push(p50);
     }
     println!("{}", json!({"case": "record_mean_of_p50", "ms": all.iter().sum::<f64>() / all.len() as f64, "floats_mean": floats / names.len()}));
