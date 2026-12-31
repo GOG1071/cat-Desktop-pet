@@ -3,10 +3,10 @@
 //! premultiplied RGBA channel delta above 24, and an alpha IoU of at least 0.98. Debug aid: `GOLDEN_ONLY=<substring>` limits
 //! the run, `GOLDEN_DUMP=<dir>` writes our image next to the golden for every failure.
 
-use cat_engine::render::{draw_item, draw_toast};
+use cat_engine::render::{draw_item, draw_toast, toast_state};
 use cat_engine::{DrawOpts, Item, Pose, Rect, RippleView, ToastView, YarnView};
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use tiny_skia::Pixmap;
 
 fn root() -> PathBuf {
@@ -192,8 +192,69 @@ fn every_cat_yarn_and_ripple_golden_matches_the_js() {
     assert!(failures.is_empty(), "{} goldens outside tolerance:\n{}", failures.len(), failures.iter().take(40).cloned().collect::<Vec<_>>().join("\n"));
 }
 
+const TOAST_TEXT: &str = "Renderer: Native";
+
+/// The toast in its fully shown state, drawn like the golden crop (360x100 at 780,976 of a 1920x1080 surface), over black.
+fn render_toast(text: &str, shown_ms: f64, hide_ms: Option<f64>, now_ms: f64) -> Pixmap {
+    let mut pm = Pixmap::new(360, 100).unwrap();
+    let t = ToastView { text: text.to_string(), shown_ms, hide_ms };
+    draw_toast(&mut pm.as_mut(), &t, now_ms, 1920.0, 1080.0, (780.0, 976.0), 1.0);
+    pm
+}
+
+/// Over a black background premultiplied RGB is the composite.
+fn over_black(pm: &Pixmap) -> Vec<[u8; 3]> {
+    pm.pixels().iter().map(|p| [p.red(), p.green(), p.blue()]).collect()
+}
+
 #[test]
-fn toast_unused_placeholders_compile() {
-    // replaced by the toast tests below once draw_toast is implemented
-    let _ = (draw_toast as fn(&mut tiny_skia::PixmapMut, &ToastView, f64, f64, f64, (f64, f64), f64), Path::new(""));
+fn toast_shown_matches_the_webkit_golden() {
+    let ours = over_black(&render_toast(TOAST_TEXT, 0.0, None, 1000.0));
+    let g = gold("toast/toast_shown.png");
+    let theirs: Vec<[u8; 3]> = g.pixels().iter().map(|p| [p.red(), p.green(), p.blue()]).collect();
+    let over = ours.iter().zip(&theirs).filter(|(a, b)| a.iter().zip(b.iter()).any(|(x, y)| x.abs_diff(*y) > 24)).count();
+    let share = over as f64 / ours.len() as f64;
+    // the pill, ring and shadow are exact to a pixel; the glyph fringes differ between two text rasterisers, so the
+    // allowance is wider than for the drawings (measured, see progress/1-render.md)
+    println!("toast golden: {:.3}% of the pixels over 24", share * 100.0);
+    if let Ok(d) = std::env::var("GOLDEN_DUMP") {
+        let _ = std::fs::create_dir_all(&d);
+        let _ = render_toast(TOAST_TEXT, 0.0, None, 1000.0).save_png(PathBuf::from(d).join("toast_ours.png"));
+    }
+    assert!(share <= 0.02, "toast differs from the WebKit golden in {:.2}% of the pixels", share * 100.0);
+}
+
+#[test]
+fn toast_fade_follows_css_ease_over_220_ms() {
+    let t = ToastView { text: "x".into(), shown_ms: 1000.0, hide_ms: None };
+    let at = |ms: f64| toast_state(&t, ms);
+    assert_eq!(at(1000.0), (0.0, 12.0));
+    assert_eq!(at(1220.0), (1.0, 0.0));
+    assert_eq!(at(5000.0), (1.0, 0.0));
+    // cubic-bezier(0.25, 0.1, 0.25, 1) at progress 0.5 is 0.8024 (the CSS `ease` value)
+    let (v, dy) = at(1110.0);
+    assert!((v - 0.8024).abs() < 2e-3, "ease(0.5) = {v}");
+    assert!((dy - 12.0 * (1.0 - v)).abs() < 1e-9);
+    // hiding runs the same curve backwards from the level reached
+    let h = ToastView { hide_ms: Some(2800.0), ..t };
+    assert_eq!(toast_state(&h, 2800.0).0, 1.0);
+    assert!((toast_state(&h, 2910.0).0 - (1.0 - 0.8024)).abs() < 2e-3);
+    assert_eq!(toast_state(&h, 3100.0), (0.0, 12.0));
+}
+
+#[test]
+fn toast_before_it_shows_and_after_it_hid_draws_nothing() {
+    let blank = |pm: &Pixmap| pm.pixels().iter().all(|p| p.alpha() == 0);
+    assert!(blank(&render_toast(TOAST_TEXT, 1000.0, None, 1000.0)));
+    assert!(blank(&render_toast(TOAST_TEXT, 0.0, Some(100.0), 400.0)));
+}
+
+#[test]
+fn toast_without_any_font_draws_the_pill_and_logs() {
+    cat_engine::render::use_empty_font_db();
+    let pm = render_toast(TOAST_TEXT, 0.0, None, 1000.0);
+    // the pill is there (its centre is dark and opaque-ish) and carries no text: no light pixel inside it
+    let c = pm.pixel(180, 52).unwrap();
+    assert!(c.alpha() > 150, "pill missing: alpha {}", c.alpha());
+    assert!(pm.pixels().iter().all(|p| p.red() < 100), "a text pixel was drawn without a font");
 }

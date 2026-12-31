@@ -73,6 +73,10 @@ impl<'a, 'b> Cx<'a, 'b> {
         self.alpha = s.alpha;
         self.clip = s.clip;
     }
+    /// Composites `src` with its top-left at device pixel (`x`, `y`) of the target, ignoring the matrix and the clip.
+    pub fn draw_pixmap(&mut self, x: i32, y: i32, src: tiny_skia::PixmapRef, paint: &tiny_skia::PixmapPaint) {
+        self.pm.draw_pixmap(x, y, src, paint, Transform::identity(), None);
+    }
     pub fn translate(&mut self, x: f64, y: f64) {
         self.m.e += self.m.a * x + self.m.c * y;
         self.m.f += self.m.b * x + self.m.d * y;

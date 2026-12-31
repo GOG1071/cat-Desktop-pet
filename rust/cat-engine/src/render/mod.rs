@@ -24,6 +24,7 @@ use canvas::{Aff, Cx};
 use std::cell::RefCell;
 
 pub use coat::coat_names;
+pub use toast::{toast_state, use_empty_font_db};
 
 thread_local! {
     /// The scratch buffers of the cat drawing (the JS keeps them at module level).
