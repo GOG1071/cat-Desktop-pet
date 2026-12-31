@@ -9,7 +9,7 @@ cd "$repo"
 fail=0
 step() { printf '\n== %s\n' "$*"; }
 bad() { echo "FAIL: $*" >&2; fail=1; }
-cargo_() { if command -v mise >/dev/null 2>&1 && [ -z "${CATPET_NO_MISE:-}" ]; then mise x rust@1.100.1 -- cargo "$@"; else cargo "$@"; fi; }
+cargo_() { if command -v mise >/dev/null 2>&1 && [ -z "${CATPET_NO_MISE:-}" ]; then nice mise x rust@1.100.1 -- cargo "$@"; else nice cargo "$@"; fi; }
 
 if [ "${1:-}" = "--regen" ]; then
   step "regenerate (tools/golden)"
@@ -17,10 +17,10 @@ if [ "${1:-}" = "--regen" ]; then
 fi
 
 step "contract_test + dep_smoke (cat-engine)"
-(cd rust && nice cargo_ test --locked -p cat-engine --test contract_test --test dep_smoke) || bad "cat-engine tests"
+(cd rust && cargo_ test --locked -p cat-engine --test contract_test --test dep_smoke) || bad "cat-engine tests"
 
 step "dep_smoke (overlay-native)"
-(cd rust && nice cargo_ test --locked -p overlay-native --test dep_smoke) || bad "overlay-native dep_smoke"
+(cd rust && cargo_ test --locked -p overlay-native --test dep_smoke) || bad "overlay-native dep_smoke"
 
 step "dump-assets --check (www/ still matches the dumps)"
 (cd tools/golden && bun install --frozen-lockfile >/dev/null && bun dump-assets.mjs --check) || bad "asset dumps drifted from www/"
