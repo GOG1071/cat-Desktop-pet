@@ -1,4 +1,4 @@
-name: Build & release (Windows, macOS, Linux)
+name: Build & release (Windows, macOS, Linux, Android)
 
 # Push a tag like v2.2.0 to build every platform and publish one release with all downloads.
 # Run it by hand (workflow_dispatch) to build only, without a release.
@@ -109,10 +109,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: arch, path: packaging/linux/*.pkg.tar.zst }
 
+  android:
+    name: Android debug APK
+    uses: ./.github/workflows/android.yml
+
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ windows, macos, deb, arch ]
+    needs: [ windows, macos, deb, arch, android ]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -129,6 +133,7 @@ jobs:
           | macOS Apple Silicon | `CatCursorPet-macOS-M4.dmg` | Drag `CatCursorPet.app` into Applications; on first run right-click and choose Open, then allow Accessibility once |
           | Ubuntu 24.04 / Debian-based | `cat-cursor-pet_*_amd64.deb` | `sudo apt install ./cat-cursor-pet_*_amd64.deb` |
           | Arch / Omarchy | `cat-cursor-pet-*.pkg.tar.zst` | `sudo pacman -U cat-cursor-pet-*.pkg.tar.zst` |
+          | Android 8.0+ (arm64, x86_64) | `CatCursorPet-Android-debug.apk` | Open it on the phone and allow installs from this source; debug-signed, not from the Play Store. Then allow "display over other apps" and notifications |
 
           On Linux, open **Cat Cursor Pet** from your app launcher. Cursor following works on Hyprland, KDE Plasma (Wayland) and X11; on other Wayland desktops such as GNOME the cat roams on its own. Log out and back in once so the cat can react to clicks and scrolling.
           NOTES
