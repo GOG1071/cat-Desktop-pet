@@ -122,7 +122,10 @@ pub fn run() -> i32 {
         return EXIT_NO_CONNECT;
     }
     match check_globals(&names, host.shm.formats()) {
-        Ok(f) => host.fmt = f,
+        Ok(f) => {
+            host.fmt = f;
+            log(&format!("overlay: shm format {f:?}"));
+        }
         Err(e) => {
             log(&format!("overlay: {}", e.msg));
             return e.code;
