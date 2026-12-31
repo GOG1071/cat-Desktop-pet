@@ -24,7 +24,7 @@ android {
 
     buildFeatures { buildConfig = true }
 
-    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("jniLibs"))
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("jniLibs").get().asFile)
 }
 
 // Builds libcat_engine_android.so for both ABIs into build/jniLibs/<abi>/ (A1). Cargo runs through
@@ -35,6 +35,7 @@ val cargoNdk by tasks.registering(Exec::class) {
     inputs.files(fileTree(manifest.parentFile) { include("Cargo.toml", "Cargo.lock", "src/**") })
     inputs.dir(layout.projectDirectory.dir("../../rust/cat-engine/src"))
     outputs.dir(outDir)
+    workingDir(manifest.parentFile)
     environment("ANDROID_NDK_HOME", "$sdkDir/ndk/$ndkVer")
     commandLine(
         "bash", "-c",
