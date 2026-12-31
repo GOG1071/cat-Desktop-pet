@@ -541,9 +541,37 @@ mod imp {
         list
     }
 
+    unsafe fn msg_send_rect_bool(obj: *mut c_void, s: *mut c_void, r: CGRect, v: i8) {
+        // NSRect == CGRect (4 x f64). void return, so plain objc_msgSend is correct on arm64 and x86_64.
+        let f: extern "C" fn(*mut c_void, *mut c_void, CGRect, i8) =
+            std::mem::transmute(objc_msgSend as *const ());
+        f(obj, s, r, v);
+    }
+
+    /// Set the whole overlay frame SYNCHRONOUSLY with `-[NSWindow setFrame:display:]`.
+    /// tao's set_outer_position/set_inner_size dispatch to the main queue asynchronously, and on macOS the
+    /// size never took effect (the window stayed at tao's 400x300 pt default), so we bypass them.
+    /// Must run on the main thread (it does: tao event loop / window setup).
+    /// `r` is top-left-origin logical points; Cocoa wants bottom-left-origin, flipped around the PRIMARY display.
     pub fn set_window_rect(win: &Window, r: RectPx) {
-        win.set_outer_position(LogicalPosition::new(r.x as f64, r.y as f64));
-        win.set_inner_size(LogicalSize::new(r.w as f64, r.h as f64));
+        unsafe {
+            let ns_win = win.ns_window() as *mut c_void;
+            if ns_win.is_null() {
+                return;
+            }
+            let primary_h = CGDisplayBounds(CGMainDisplayID()).size.height;
+            let frame = CGRect {
+                origin: CGPoint {
+                    x: r.x as f64,
+                    y: primary_h - (r.y as f64 + r.h as f64),
+                },
+                size: CGSize {
+                    width: r.w as f64,
+                    height: r.h as f64,
+                },
+            };
+            msg_send_rect_bool(ns_win, sel(c"setFrame:display:"), frame, 1);
+        }
     }
 
     /// Read back the REAL overlay frame in logical points (same space as CGEventGetLocation).
