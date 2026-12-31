@@ -20,6 +20,7 @@ mod toast;
 mod volumes;
 mod yarn;
 
+pub mod dlist;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 #[cfg(feature = "gpu")]
