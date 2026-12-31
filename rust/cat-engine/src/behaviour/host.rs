@@ -426,7 +426,8 @@ impl World {
                 }
             }
             'w' => {
-                if !self.cfg.visible || !self.cfg.react_scroll || self.cfg.mode == Mode::Sleep {
+                // Only a cat in follow mode reacts to the wheel; roam and sleep ignore it.
+                if !self.cfg.visible || !self.cfg.react_scroll || self.cfg.mode != Mode::Follow {
                     return;
                 }
                 let (dx, dy) = (num(&parts, 0), num(&parts, 1));
