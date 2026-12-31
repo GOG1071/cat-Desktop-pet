@@ -72,6 +72,56 @@ fn bench_draw(poses: &[Pose], rounds: usize) {
     }
 }
 
+/// The phone's own geometry: the cat at scale `cs` drawn into a buffer of `k` px per CSS px. `px_old` is what the engine
+/// derives from the screen density (`cs * density`), `px_new` what `windows.rs` sets (`cs * k`).
+fn bench_phone(poses: &[Pose], rounds: usize) {
+    for density in [2.625f64, 3.0] {
+        for cs in [0.5f64, 1.0] {
+            for k in [1.5f64, 1.25, 1.0] {
+                let k = k.min(density);
+                for (label, px) in [("old", cs * density), ("new", cs * k)] {
+                    let (w, h) = (((CAT_BOX[2] - CAT_BOX[0]) * cs * k).ceil() as u32 + 2, ((CAT_BOX[3] - CAT_BOX[1]) * cs * k).ceil() as u32 + 2);
+                    let mut pm = Pixmap::new(w, h).expect("pixmap");
+                    let items: Vec<Item> = poses
+                        .iter()
+                        .enumerate()
+                        .map(|(i, pose)| {
+                            let o = DrawOpts {
+                                x: -CAT_BOX[0] * cs,
+                                y: -CAT_BOX[1] * cs,
+                                view: Rect { x0: 0.0, y0: 0.0, x1: w as f64 / k, y1: h as f64 / k },
+                                coat: COATS[i % COATS.len()].to_string(),
+                                scale: cs,
+                                px,
+                                outline: true,
+                                shadow: true,
+                                bones: false,
+                                fx: true,
+                            };
+                            Item::Cat(pose.clone(), o)
+                        })
+                        .collect();
+                    for it in &items {
+                        draw_item(&mut pm.as_mut(), it, (0.0, 0.0), k);
+                    }
+                    let mut ms = Vec::with_capacity(rounds * items.len());
+                    for _ in 0..rounds {
+                        for it in &items {
+                            pm.fill(tiny_skia::Color::TRANSPARENT);
+                            let t = Instant::now();
+                            draw_item(&mut pm.as_mut(), it, (0.0, 0.0), k);
+                            ms.push(t.elapsed().as_secs_f64() * 1e3);
+                        }
+                    }
+                    ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                    emit(json!({"case": "phone", "variant": label, "density": density, "cat_scale": cs, "k": k, "px": px, "buffer": [w, h],
+                        "p50_ms": pct(&ms, 0.5), "p95_ms": pct(&ms, 0.95)}));
+                }
+            }
+        }
+    }
+}
+
 /// `World::step` per frame on a phone-sized screen (1080x2400 px at density 2.75), Android defaults (scale 0.5, roam).
 fn bench_step(steps: usize) {
     for cats in [1usize, 4] {
@@ -154,6 +204,11 @@ fn main() {
     let names = ["stand", "walk", "sit1", "sit3", "lieDown", "stand@yaw90", "walk@yaw180", "stretch"];
     let poses: Vec<Pose> = names.iter().map(|n| serde_json::from_value(m["poses"][*n].clone()).expect("pose json")).collect();
     bench_draw(&poses, env_usize("BENCH_ROUNDS", 40));
+    if std::env::var("BENCH_PHONE_ONLY").is_ok() {
+        bench_phone(&poses, env_usize("BENCH_ROUNDS", 40));
+        return;
+    }
+    bench_phone(&poses, env_usize("BENCH_ROUNDS", 40));
     bench_step(env_usize("BENCH_STEPS", 600));
     bench_skip(env_usize("BENCH_IDLE_SECS", 90));
 }

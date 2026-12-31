@@ -196,7 +196,22 @@ impl Engine {
 
     /// `World::probe()` as JSON, for the A5 `catpet: probe` log line.
     pub fn probe_json(&self) -> String {
-        let rows: Vec<Value> = self.world.probe().iter().map(probe_row).collect();
+        let k = self.buffer_scale();
+        let rows: Vec<Value> = self
+            .world
+            .probe()
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let mut row = probe_row(p);
+                // The px the cat is drawn with (windows.rs: cat scale x buffer scale), next to the buffer scale itself.
+                if let Some(Item::Cat(_, o)) = self.recs.iter().find(|r| r.id == 2 * i as i32).map(|r| &r.item) {
+                    row["px"] = json!(o.px);
+                }
+                row["k"] = json!(k);
+                row
+            })
+            .collect();
         Value::Array(rows).to_string()
     }
 }
