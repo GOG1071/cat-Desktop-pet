@@ -74,17 +74,83 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-/// Newest release with `asset`, from the GitHub API. Errors name what failed.
+/// Newest release with `asset`. Tries the API; when it is rate limited (403/429) falls back to the
+/// web pages, which are not under the API's 60-per-hour-per-IP limit. Errors name what failed.
 pub fn latest(asset: Asset) -> Result<Found, String> {
+    match latest_from_api(asset) {
+        Err(ApiError::RateLimited(api)) => latest_from_web(asset)
+            .map_err(|web| format!("Could not reach GitHub releases: {api}; the web fallback also failed: {web}")),
+        Err(ApiError::Other(msg)) => Err(msg),
+        Ok(found) => Ok(found),
+    }
+}
+
+enum ApiError {
+    /// HTTP 403 or 429: the text names the status.
+    RateLimited(String),
+    Other(String),
+}
+
+fn latest_from_api(asset: Asset) -> Result<Found, ApiError> {
     let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=30");
-    let mut resp = agent()
-        .get(&url)
-        .header("Accept", "application/vnd.github+json")
+    let mut resp = agent().get(&url).header("Accept", "application/vnd.github+json").call().map_err(|e| match e {
+        ureq::Error::StatusCode(code @ (403 | 429)) => ApiError::RateLimited(format!("API http status: {code}")),
+        e => ApiError::Other(format!("Could not reach GitHub releases: {e}")),
+    })?;
+    let other = |m: String| ApiError::Other(m);
+    let body = resp.body_mut().read_to_string().map_err(|e| other(format!("Could not read the releases list: {e}")))?;
+    let json: Value =
+        serde_json::from_str(&body).map_err(|e| other(format!("GitHub sent an unreadable releases list: {e}")))?;
+    pick_latest(&json, asset)
+        .ok_or_else(|| other(format!("No release of {REPO} has a download for this install ({asset:?})")))
+}
+
+/// "https://github.com/{REPO}/releases/tag/v2.3.1" (or the path alone) -> "v2.3.1".
+pub fn tag_from_location(location: &str) -> Option<String> {
+    let tag = location.trim().split_once("/releases/tag/")?.1;
+    let tag = tag.split(|c| c == '?' || c == '#' || c == '/').next()?;
+    let ok = !tag.is_empty() && tag.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'));
+    ok.then(|| tag.to_string())
+}
+
+/// The first `/{REPO}/releases/download/{tag}/{name}` href in `html` whose name belongs to `asset`.
+pub fn asset_url_from_html(html: &str, tag: &str, asset: Asset) -> Option<String> {
+    let prefix = format!("href=\"/{REPO}/releases/download/{tag}/");
+    html.match_indices(&prefix).find_map(|(i, _)| {
+        let rest = &html[i + prefix.len()..];
+        let name = &rest[..rest.find('"')?];
+        asset.matches(name).then(|| format!("https://github.com/{REPO}/releases/download/{tag}/{name}"))
+    })
+}
+
+fn latest_from_web(asset: Asset) -> Result<Found, String> {
+    let no_redirect: ureq::Agent = ureq::Agent::config_builder()
+        .user_agent(USER_AGENT)
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .max_redirects(0)
+        .max_redirects_will_error(false)
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let resp = no_redirect
+        .get(&format!("https://github.com/{REPO}/releases/latest"))
         .call()
-        .map_err(|e| format!("Could not reach GitHub releases: {e}"))?;
-    let body = resp.body_mut().read_to_string().map_err(|e| format!("Could not read the releases list: {e}"))?;
-    let json: Value = serde_json::from_str(&body).map_err(|e| format!("GitHub sent an unreadable releases list: {e}"))?;
-    pick_latest(&json, asset).ok_or_else(|| format!("No release of {REPO} has a download for this install ({asset:?})"))
+        .map_err(|e| format!("latest release page: {e}"))?;
+    let location = resp.headers().get("location").and_then(|v| v.to_str().ok());
+    let tag = location
+        .and_then(tag_from_location)
+        .ok_or_else(|| format!("latest release page gave no release tag (http status: {})", resp.status().as_u16()))?;
+    let version = parse_version(&tag).ok_or_else(|| format!("latest release tag {tag:?} is not a version"))?;
+
+    let mut resp = agent()
+        .get(&format!("https://github.com/{REPO}/releases/expanded_assets/{tag}"))
+        .call()
+        .map_err(|e| format!("release assets page: {e}"))?;
+    let html = resp.body_mut().read_to_string().map_err(|e| format!("release assets page unreadable: {e}"))?;
+    let url = asset_url_from_html(&html, &tag, asset)
+        .filter(|u| trusted(u))
+        .ok_or_else(|| format!("latest release {tag} has no download for this install ({asset:?})"))?;
+    Ok(Found { version: format!("{}.{}.{}", version.0, version.1, version.2), url })
 }
 
 /// Only ever download from this repo's release assets.
@@ -151,5 +217,39 @@ mod tests {
     fn only_this_repos_release_urls_are_trusted() {
         assert!(trusted(&format!("https://github.com/{REPO}/releases/download/v1/a.deb")));
         assert!(!trusted("https://evil.example/releases/download/v1/a.deb"));
+    }
+
+    const HTML_V231: &str = r#"<ul><li><a href="/GOG1071/cat-cursor-linux-focus/releases/download/v2.3.1/CatCursorPet-Windows-x64.zip" rel="nofollow">x</a></li>
+<li><a href="/GOG1071/cat-cursor-linux-focus/releases/download/v2.3.1/cat-cursor-pet-2.3.1-1-x86_64.pkg.tar.zst" rel="nofollow">y</a></li>
+<li><a href="/GOG1071/cat-cursor-linux-focus/releases/download/v2.3.1/cat-cursor-pet_2.3.1_amd64.deb" rel="nofollow">z</a></li>"#;
+
+    #[test]
+    fn tag_is_read_from_the_redirect_location() {
+        let loc = format!("https://github.com/{REPO}/releases/tag/v2.3.1");
+        assert_eq!(tag_from_location(&loc).as_deref(), Some("v2.3.1"));
+        assert_eq!(tag_from_location(&format!("/{REPO}/releases/tag/linux-v2.1.9?x=1")).as_deref(), Some("linux-v2.1.9"));
+        assert_eq!(tag_from_location("https://github.com/login"), None);
+        assert_eq!(tag_from_location(&format!("{loc}\"><script>")), None);
+    }
+
+    #[test]
+    fn asset_url_is_picked_from_expanded_assets_html() {
+        let url = |a| asset_url_from_html(HTML_V231, "v2.3.1", a);
+        let base = format!("https://github.com/{REPO}/releases/download/v2.3.1/");
+        assert_eq!(url(Asset::Deb), Some(format!("{base}cat-cursor-pet_2.3.1_amd64.deb")));
+        assert_eq!(url(Asset::Pacman), Some(format!("{base}cat-cursor-pet-2.3.1-1-x86_64.pkg.tar.zst")));
+        assert_eq!(url(Asset::WinZip), Some(format!("{base}CatCursorPet-Windows-x64.zip")));
+        assert!(trusted(&url(Asset::Deb).unwrap()));
+        assert_eq!(url(Asset::MacDmg), None);
+        assert_eq!(asset_url_from_html(HTML_V231, "v2.2.0", Asset::Deb), None);
+    }
+
+    /// Real network; run with `cargo test -p cat_cursor_pet updater -- --ignored`.
+    #[test]
+    #[ignore]
+    fn live_web_fallback_finds_the_latest_release() {
+        let f = latest_from_web(Asset::Deb).expect("fallback");
+        println!("{f:?}");
+        assert!(trusted(&f.url));
     }
 }
