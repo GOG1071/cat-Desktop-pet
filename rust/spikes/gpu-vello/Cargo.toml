@@ -1,0 +1,25 @@
+[package]
+name = "gpu-vello-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "SPIKE (plans/native-linux-renderer/spike-gpu.md): draw the cat with vello on wgpu/Vulkan into a wlr-layer-shell overlay"
+
+# Standalone workspace: not a member and not a default member of rust/, the root Cargo.toml and Cargo.lock stay untouched.
+[workspace]
+
+[dependencies]
+cat-engine = { path = "../../cat-engine" }
+tiny-skia = "0.12"
+serde_json = "1"
+vello = "0.12.1"
+wgpu = "30"
+pollster = "0.4"
+raw-window-handle = "0.6"
+smithay-client-toolkit = "0.21"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+png = "0.17"
+
+[profile.release]
+opt-level = 3
+debug = false
