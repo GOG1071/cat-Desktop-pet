@@ -3,7 +3,7 @@
 //! panic until phases 2-3 land: it lets the headless Sway smoke exercise the whole host (`CATPET_TEST_STUB_ENGINE=1`,
 //! test only, logged when set, never set by the main app).
 
-use cat_engine::{AudioFrame, Frame, HostCmd, Item, Rect, RippleView, StepOut, ToastView, World};
+use cat_engine::{AudioFrame, Frame, HostCmd, Item, Rect, CAT_BOX, RippleView, StepOut, ToastView, World};
 use tiny_skia::PixmapMut;
 
 pub trait Engine {
@@ -78,10 +78,19 @@ impl Engine for StubEngine {
 }
 
 /// Draws the whole frame into one scratch pixmap whose top-left is `origin` (surface CSS px). Items are already sorted
-/// back to front. Every item is drawn into every damage rect and `draw_item` clips to the pixmap: the contract gives an
-/// `Item::Cat` no screen position of its own, so the host cannot cull by item box without guessing (see progress notes).
+/// back to front. A cat whose `CAT_BOX` (the box `World` reports as its damage) does not touch the pixmap is skipped: without
+/// that every cat was solved and traced once per damage rect (8 cats = 8 rects x 8 cats of geometry) and clipped afterwards.
+/// Yarn and ripples are cheap and carry no box here, so they are always drawn and clipped by the pixmap.
 pub fn draw_frame(engine: &dyn Engine, pm: &mut PixmapMut, frame: &Frame, now_ms: f64, surface: (f64, f64), origin: (f64, f64), dpr: f64) {
+    let (w, h) = (pm.width() as f64 / dpr, pm.height() as f64 / dpr);
     for item in &frame.items {
+        if let Item::Cat(_, o) = item {
+            let s = o.scale;
+            let (x0, y0, x1, y1) = (o.x + CAT_BOX[0] * s, o.y + CAT_BOX[1] * s, o.x + CAT_BOX[2] * s, o.y + CAT_BOX[3] * s);
+            if x1 <= origin.0 || x0 >= origin.0 + w || y1 <= origin.1 || y0 >= origin.1 + h {
+                continue;
+            }
+        }
         engine.draw_item(pm, item, origin, dpr);
     }
     if let Some(t) = &frame.toast {

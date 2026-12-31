@@ -1,6 +1,8 @@
 //! A headless vello device (cargo feature `gpu`): renders a `Scene` into an RGBA texture and reads it back. The goldens and
 //! the bench use it; the overlay builds its own device because it needs one that can present to its layer surface.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use vello::util::RenderContext;
 use vello::wgpu;
 use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
@@ -11,6 +13,7 @@ pub struct GpuTarget {
     renderer: Renderer,
     /// `name (backend)` of the adapter, for logs.
     pub adapter: String,
+    in_flight: Arc<AtomicUsize>,
 }
 
 impl GpuTarget {
@@ -27,7 +30,7 @@ impl GpuTarget {
             RendererOptions { antialiasing_support: AaSupport::area_only(), use_cpu: false, num_init_threads: None, pipeline_cache: None },
         )
         .map_err(|e| format!("vello renderer: {e}"))?;
-        Ok(GpuTarget { ctx, dev_id, renderer, adapter })
+        Ok(GpuTarget { ctx, dev_id, renderer, adapter, in_flight: Arc::new(AtomicUsize::new(0)) })
     }
 
     fn device(&self) -> &wgpu::Device {
@@ -58,6 +61,19 @@ impl GpuTarget {
         let params = RenderParams { base_color: vello::peniko::Color::TRANSPARENT, width: w, height: h, antialiasing_method: AaConfig::Area };
         let (device, queue) = (&self.ctx.devices[self.dev_id].device, &self.ctx.devices[self.dev_id].queue);
         self.renderer.render_to_texture(device, queue, scene, view, &params).map_err(|e| format!("render_to_texture: {e}"))
+    }
+
+    /// Call after each `render`: lets at most `max` frames be queued on the GPU, like a swap chain would (the bench has none).
+    pub fn throttle(&self, max: usize) {
+        self.in_flight.fetch_add(1, Ordering::SeqCst);
+        let c = self.in_flight.clone();
+        self.queue().on_submitted_work_done(move || {
+            c.fetch_sub(1, Ordering::SeqCst);
+        });
+        let _ = self.device().poll(wgpu::PollType::Poll);
+        while self.in_flight.load(Ordering::SeqCst) > max {
+            let _ = self.device().poll(wgpu::PollType::wait_indefinitely());
+        }
     }
 
     /// Blocks until the GPU is done with everything submitted so far.

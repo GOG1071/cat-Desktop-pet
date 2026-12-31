@@ -35,3 +35,8 @@ unused_dependencies = "allow"
 [[bench]]
 name = "render_bench"
 harness = false
+
+# Offscreen 4K measurement of the GPU path (`cargo run --release --features gpu --example gpu_bench`).
+[[example]]
+name = "gpu_bench"
+required-features = ["gpu"]
