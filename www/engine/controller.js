@@ -9,9 +9,10 @@
  *   c.meow(loud)               the volume changed: a scream with a speech bubble; loud 1 = turned up, 0 = turned down
  *   c.grab({ height, dy })     something is being dragged: long stretch, front paws on it. height = its top in cat units, dy = px from the
  *                              pointer down to its spot on the floor. update() returns grip {x, y, on}: where the paws hold it.   c.drop()
- *   c.trigger(clipName, { ms })  (ms: how long a 'stretch' is held, default 2400)   c.update(dtSec, tMs) -> { pose, x, y, scale, state }     CatRig.draw(ctx, pose, { x, y, scale })
+ *   c.trigger(clipName, { ms })  (ms: how long a 'stretch' is held, default 2400; 'groom' / 'nuzzle' / 'stalk' play once in place)   c.update(dtSec, tMs) -> { pose, x, y, scale, state }     CatRig.draw(ctx, pose, { x, y, scale })
  *   c.on('state', ({state, prev}))   c.on('hit', ({side, x, y}))   c.attach(target) -> detach()
  *   Extras: c.setReducedMotion(on); c.setAutoSleep(on) (off: sits when idle but never lies down by itself);
+ *           c.face(x, y) (resting, turn towards that point instead of the viewer; c.face(null) to stop)
  *           c.cancel() (stop the current action: gets up if resting, ends a stretch/purr/spin; blended)
  *           c.setSmoothness(k) (k > 1: every switch between actions/gaits blends k times slower, default 1); update() also returns hotspot {x, y} and away (px from the paw's spot to the hotspot).
  *   tMs must come from one clock (event.timeStamp / performance.now / rAF time all share one).
@@ -214,6 +215,7 @@
     const ptr = { x: o.x, y: o.y, t: null, hist: [], seen: false };
     const shake = new Shake();
     let now = 0, clock = null;
+    let faceAt = null; // resting: turn towards this point (px) instead of the viewer
     let hold = 0, holdX = 0, holdZ = 0, shakeInfo = { n: 0, kind: null }, armed = true, lastShakeT = -1e9, coolUntil = -1e9, coolSoft = -1e9, fired = null, blockSoft = false;
 
     // body
@@ -237,6 +239,7 @@
 
     const stationary = (n) => n === 'spinFall' || n === 'purr360';
     const isRest = (n) => n === 'sit' || n === 'lieDown' || n === 'sleep';
+    const social = (n) => n === 'groom' || n === 'nuzzle' || n === 'stalk';
 
     // ---- blending: x(t) = new(t) + d(t), d is a quintic from (offset, relative speed) to (0, 0)
     function blend(dur) { bl = { dur: dur * blendK, t: 0, fresh: true }; }
@@ -372,6 +375,7 @@
 
     // ---- choose a resting direction that shows the face and keeps the cat on the page
     function restYaw() {
+      if (faceAt) return atan2(fx(faceAt.x) - R.x, fz(faceAt.y) - R.z);
       const y0 = wrap(yaw), lo = -1.35, hi = -0.5;         // the curled and sitting poses only read round the hero view
       const off = (a) => { // being cut by the side of the page is better than turning into a faceless ball
         const x = sx(fx(ptr.x) - D * sin(a)), y = sy(fz(ptr.y) - D * cos(a));
@@ -496,6 +500,10 @@
         m.far = hypot(fx(ptr.x) - m.hx, fz(ptr.y) - m.hz) > max(80, m.len * 1.2) ? m.far + dt : 0;
         const gone = m.far > 0.14;       // the pointer has really left; a swing out and back has not
         if (m.t >= 1 || gone) { go('idle', gone ? 0.14 : 0.1); gait = 'idle'; idleT = 0; coolSoft = now + TUNE.cooldown * 1000; }
+      } else if (social(m.name)) { // groom, nuzzle, stalk: play once on the spot, then stand; moving the pointer away ends it early
+        m.t += dt / c.duration; still = 0;
+        const gone = hypot(ptr.x - anchor.x, ptr.y - anchor.y) > 60;
+        if (m.t >= 1 || gone) { go('idle', 0.2); gait = 'idle'; idleT = 0; anchor.x = ptr.x; anchor.y = ptr.y; }
       } else if (m.name === 'wake') {
         const fast = !m.full;
         m.t += dt / (fast ? TUNE.fastWake / F.riseAt : c.duration);
@@ -549,7 +557,7 @@
         const y = restYaw(); if (abs(wrap(y - yaw)) > 0.05) stroll = { to: y, w: 150 / D }; else settleInto(restNext);
       }
       const resting = main.name === 'idle' && !grip && !paw && !dash && !hold && gait === 'idle' && !restNext;
-      if (resting && !stroll && !stationary(main.name) && still > (isLoad ? 0.2 : TUNE.faceAfter)) {
+      if (resting && !stroll && !stationary(main.name) && still > (faceAt ? 0.05 : isLoad ? 0.2 : TUNE.faceAfter)) {
         const y = restYaw(); if (abs(wrap(y - yaw)) > 0.25) stroll = { to: y, w: 95 / D };
       }
       if (resting && !stroll && cry && cry.t < 0.5 && cos(yaw) < 0.45) stroll = { to: restYaw(), w: 330 / D };   // turn round: the open mouth is the point
@@ -826,6 +834,7 @@
       },
       setAutoSleep(v) { autoSleep = !!v; },
       setSmoothness(k) { blendK = k > 0 ? +k : 1; },
+      face(x, y) { faceAt = x == null ? null : { x, y }; },
       setReducedMotion(v) { if (calm !== !!v) { calm = !!v; blend(0.15); } },
       on(name, f) { if (!listeners[name]) return () => {}; listeners[name].add(f); return () => listeners[name].delete(f); },
       attach,

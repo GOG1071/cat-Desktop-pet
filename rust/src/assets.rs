@@ -134,6 +134,10 @@ pub fn get_web_asset(path: &str) -> Option<Asset> {
                 data: Cow::Owned(inject_into_head(html, PANEL_SHIM_TAG)),
             })
         }
+        "pet-social.js" => Some(Asset {
+            mime: "application/javascript; charset=utf-8",
+            data: Cow::Borrowed(include_bytes!("../../www/pet-social.js")),
+        }),
         "pet-app.js" => Some(Asset {
             mime: "application/javascript; charset=utf-8",
             data: Cow::Borrowed(include_bytes!("../../www/pet-app.js")),

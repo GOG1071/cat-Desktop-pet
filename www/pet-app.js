@@ -539,6 +539,7 @@
   const MAX_PETS = 8;
   const pets = [];
   let dirty = [];
+  let social = null; // CatSocial: cats meeting each other in roam mode (set up below, once roam is defined)
   let pointer = { x: W * 0.5, y: H * 0.5, seen: false };
   const ripples = [];
 
@@ -593,6 +594,7 @@
 
   function applyModeTo(p, prevMode) {
     const m = modeOf(p);
+    if (social) social.cancel(p, performance.now());
     // Roam decides when the cat naps; the controller must not doze off between strolls on its own.
     p.cat.setAutoSleep(m !== 'roam');
     // Roam: ease from one action into the next instead of snapping (follow mode stays quick to react).
@@ -817,6 +819,7 @@
     const step = roam.goal.speed * dt;
     if (d <= step) { roam.cur.x = roam.goal.x; roam.cur.y = roam.goal.y; }
     else { roam.cur.x += (dx / d) * step; roam.cur.y += (dy / d) * step; }
+    social.steer(p, roam.cur, roam.chasingYarn ? null : roam.goal, dt); // walk round other cats, not through them
     p.cat.pointerMove(roam.cur.x, roam.cur.y, nowMs);
   }
 
@@ -829,6 +832,26 @@
     return p.yarn;
   }
 
+  social = CatSocial.create({
+    pets,
+    modeOf,
+    W: () => W,
+    H: () => H,
+    yarnEnabled: () => cfg.yarnEnabled,
+    walk: (p) => ROAM_WALK * p.scale,
+    trot: (p) => ROAM_TROT * p.scale,
+    restore: (p) => p.cat.setSmoothness(modeOf(p) === 'roam' ? ROAM_SMOOTHNESS : 1),
+    strollAway: (p, from) => {
+      const h = (p.frameCat && p.frameCat.hotspot) || from;
+      let dx = h.x - from.x, dy = h.y - from.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < 1) { dx = 1; dy = 0; }
+      const x = clamp(h.x + (dx / d) * 140 * p.scale, 80, Math.max(80, W - 80));
+      const y = clamp(h.y + (dy / d) * 60 * p.scale, 100, Math.max(100, H - 90));
+      p.roam.nextAt = performance.now() + roamTo(p, x, y, ROAM_WALK) + 1500;
+    },
+  });
+
   // ------------------------------------------------------------------ Fetch: trot over to the yarn on a click
   // A click on the yarn far from the cat used to move the cat's target straight to the ball, a pointer jump
   // the controller covers with a 0.3s dash. Now the cat drops what it is doing and trots there first.
@@ -840,6 +863,7 @@
   }
 
   function startFetch(p, then) {
+    social.cancel(p, performance.now());
     p.cat.cancel();
     p.roam.goal = null; p.roam.napping = false; p.roam.chasingYarn = false;
     const h = (p.frameCat && p.frameCat.hotspot) || p.yarn.center();
@@ -901,6 +925,7 @@
   function stepRoam(p, nowMs, dt) {
     const roam = p.roam;
     if (p.demo || p.heldYarn || p.fetch) { roam.goal = null; return; }
+    if (social.busy(p)) return; // meeting another cat: CatSocial drives it
     if (nowMs < roam.nextAt) {
       if (roam.chasingYarn && cfg.yarnEnabled && roam.chase) {
         const o = roam.chase.center();
@@ -929,6 +954,7 @@
       return;
     }
 
+    if (social.tryStart(p, nowMs)) return;
     const roll = Math.random();
     if (cfg.yarnEnabled && roll < 0.32) {
       // Chase and swat a yarn ball!
@@ -937,9 +963,10 @@
       const o = roam.chase.center();
       roam.nextAt = nowMs + roamTo(p, o.x, o.y, roamPace()) + 2800 + Math.random() * 2000;
     } else if (roll < 0.44) {
-      // Rest / nap for a bit
+      // Rest / nap for a bit: often curled up next to a cat that is already asleep
       roam.chasingYarn = false;
       roam.goal = null;
+      if (social.tryNap(p, nowMs)) return;
       roam.napping = true;
       p.cat.trigger('lieDown');
       roam.nextAt = nowMs + ROAM_NAP_MS + Math.random() * 10000;
@@ -952,11 +979,12 @@
       roam.targetY = clamp(pointer.y + oy, 100, H - 90);
       roam.nextAt = nowMs + roamTo(p, roam.targetX, roam.targetY, roamPace()) + 2600 + Math.random() * 2400;
     } else if (roll < 0.58) {
-      // Stretch or purr happily
+      // Stretch, purr happily, or groom
       roam.chasingYarn = false;
       roam.goal = null;
-      p.cat.trigger(Math.random() < 0.5 ? 'stretch' : 'purr360');
-      roam.nextAt = nowMs + 2600 + Math.random() * 1800;
+      const r = Math.random();
+      p.cat.trigger(r < 1 / 3 ? 'groom' : r < 2 / 3 ? 'stretch' : 'purr360');
+      roam.nextAt = nowMs + (r < 1 / 3 ? 4600 : 2600 + Math.random() * 1800);
     } else {
       // Stroll to a new random spot on the desktop
       roam.chasingYarn = false;
@@ -1081,6 +1109,7 @@
   // CPU and GPU against an uncapped loop (measured with two cats on 5K + 4K screens).
   const VSYNC_SLACK_MS = 6;
   let prevTs = 0;
+  let fpsN = 0, fpsT = performance.now();
   function tick(ts) {
     if (cfg.maxFps > 0) {
       const busy = performance.now() - ts;
@@ -1090,6 +1119,15 @@
     }
     const dt = Math.min((ts - (prevTs || ts - 16)) / 1000, 0.05);
     prevTs = ts;
+    // Log a sustained low page frame rate (diagnosing the slow-after-screen-lock report).
+    fpsN++;
+    const fpsNow = performance.now();
+    if (fpsNow - fpsT > 10000) {
+      const fps = (fpsN * 1000) / (fpsNow - fpsT);
+      if (cfg.maxFps > 0 && fps < cfg.maxFps * 0.6) vlog('low page fps ' + fps.toFixed(1) + ' (cap ' + cfg.maxFps + ', ' + document.visibilityState + ')');
+      fpsN = 0;
+      fpsT = fpsNow;
+    }
     if (dt <= 0) return;
 
     wipe();
@@ -1114,6 +1152,7 @@
       if (m === 'follow' && !p.fetch && !p.demo && !userHolder()) stepFollow(p, dt, nowMs);
       else p.followCur = null;
     }
+    social.step(dt, nowMs);
 
     for (const p of pets) p.frameCat = p.cat.update(dt, nowMs);
     sound.frame(pets.map((p) => p.state));
@@ -1593,7 +1632,7 @@
   }
 
   // Expose debug API
-  window.DesktopPet = { cfg, pets, applyConfig, handleAction, onFastMessage };
+  window.DesktopPet = { cfg, pets, social, applyConfig, handleAction, onFastMessage };
 
   // Boot
   sound.init();
