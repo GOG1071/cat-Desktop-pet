@@ -322,7 +322,7 @@ class PetService : Service() {
 
     private fun configJson() = SettingsMapping.toJson(
         prefs.all, tuning.maxExtraCats,
-        mapOf("renderScaleCap" to (governor?.scaleCap ?: tuning.renderScaleCap.toDouble()), "followReleaseMs" to tuning.followReleaseMs),
+        mapOf("renderScaleCap" to (governor?.scaleCap ?: tuning.renderScaleCap.toDouble()), "followReleaseMs" to tuning.followReleaseMs, "renderer" to tuning.renderer),
     )
 
     @Suppress("DEPRECATION")

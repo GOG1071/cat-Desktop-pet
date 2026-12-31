@@ -11,6 +11,8 @@ data class Tuning(
     val batterySaverFps: Int,
     val frameBudgetMs: Float,
     val renderScaleCap: Float,
+    /** `auto`, `gpu` or `cpu`: the engine's draw path (vello on Vulkan, tiny-skia, or Vulkan with a CPU fallback). */
+    val renderer: String,
     val maxExtraCats: Int,
 ) {
     companion object {
@@ -26,6 +28,7 @@ data class Tuning(
                 batterySaverFps = o.getInt("batterySaverFps"),
                 frameBudgetMs = o.getDouble("frameBudgetMs").toFloat(),
                 renderScaleCap = o.getDouble("renderScaleCap").toFloat(),
+                renderer = o.getString("renderer"),
                 maxExtraCats = o.getInt("maxExtraCats"),
             )
         }

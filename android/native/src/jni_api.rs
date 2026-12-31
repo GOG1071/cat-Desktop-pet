@@ -216,7 +216,23 @@ fn render(env: &mut Env<'_>, e: &mut Engine, id: jint, surface: &JObject<'_>, le
     let win = unsafe { NativeWindow::from_surface(env.get_raw().cast(), surface.as_raw().cast()) }
         .ok_or("ANativeWindow_fromSurface returned null (is the Surface valid?)")?;
     let key = win.ptr().as_ptr() as usize;
-    Ok(e.render(id, left, top, key, Box::new(win.clone()), |item, scratch, density, k| crate::surface::present(&win, scratch, item, left, top, density, k))?)
+    if e.gpu_wanted() {
+        let gpu = e.render(id, left, top, key, Box::new(win.clone()), |item, _, gpu, density, k| {
+            let target = crate::gpu::Target {
+                window: win.ptr().cast(),
+                size: (win.width().max(0) as u32, win.height().max(0) as u32),
+                hold: Box::new(win.clone()),
+            };
+            gpu.present(id, target, item, left, top, density, k)
+        });
+        match gpu {
+            Ok(drew) => return Ok(drew),
+            Err(why) => e.gpu_failed(why)?, // `gpu` mode: the error goes to Kotlin; `auto`: logged, then the CPU path below
+        }
+    }
+    Ok(e.render(id, left, top, key, Box::new(win.clone()), |item, scratch, _, density, k| {
+        crate::surface::present(&win, scratch, item, left, top, density, k).map(|()| true)
+    })?)
 }
 
 #[cfg(not(target_os = "android"))]

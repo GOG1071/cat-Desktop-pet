@@ -21,6 +21,16 @@ tiny-skia = "0.12"
 # A7: the decoder only (symphonia mp3). NEVER `playback`: it pulls cpal/oboe and a second audio output.
 rodio = { version = "0.23", default-features = false, features = ["symphonia-mp3"] }
 
+# GPU path (feature `gpu`): the same vello 0.12.1 / wgpu 30 as cat-engine's `gpu` feature, Vulkan only (src/gpu).
+vello = { version = "0.12.1", optional = true }
+pollster = { version = "0.4", optional = true }
+raw-window-handle = { version = "0.6", optional = true }
+
+[features]
+# On by default: Android draws with vello on Vulkan and falls back to tiny-skia when that cannot start (`renderer` key).
+default = ["gpu"]
+gpu = ["dep:vello", "dep:pollster", "dep:raw-window-handle", "cat-engine/gpu"]
+
 # A4: NativeWindow lock/post. Only exists on Android (it links libandroid), so host tests do not link it.
 [target.'cfg(target_os = "android")'.dependencies]
 ndk = { version = "0.9", default-features = false, features = ["nativewindow"] }

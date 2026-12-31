@@ -2,10 +2,13 @@
 //! the window records and the draw cache) so the host tests drive it directly; `jni_api` holds the A2 exports.
 //!
 //! Keys the crate reads from the create/config JSON besides the engine's own (A8 tuning, stripped before the engine
-//! sees them): `renderScaleCap` and `followReleaseMs` (both required at create), `clickRipples` is forced off (A4).
+//! sees them): `renderScaleCap` and `followReleaseMs` (both required at create), `clickRipples` is forced off (A4),
+//! `renderer` = `auto` | `gpu` | `cpu` (optional, default `auto`, see `gpu`).
 
 pub mod audio;
+pub mod gpu;
 pub mod jni_api;
+pub mod logcat;
 pub mod skip;
 pub mod surface;
 pub mod touch;
@@ -40,12 +43,24 @@ pub struct Engine {
     drawn: HashMap<i32, Drawn>,
     /// One scratch pixmap per window id (cat and yarn windows differ in size, so a shared one reallocates every frame).
     scratch: HashMap<i32, surface::Scratch>,
+    /// The shared GPU device and the per-window swap chains (nothing exists until the first GPU frame).
+    gpu: gpu::Gpu,
+    renderer: gpu::Mode,
+    /// Why the GPU path was given up (`auto` only); the CPU path draws until `renderer` is set again.
+    gpu_off: Option<String>,
 }
 
 fn number(m: &serde_json::Map<String, Value>, key: &str) -> Result<Option<f64>, String> {
     match m.get(key) {
         None => Ok(None),
         Some(n) => n.as_f64().filter(|n| n.is_finite() && *n >= 0.0).map(Some).ok_or_else(|| format!("config.{key} must be a number >= 0")),
+    }
+}
+
+fn renderer_of(m: &serde_json::Map<String, Value>) -> Result<Option<gpu::Mode>, String> {
+    match m.get("renderer") {
+        None => Ok(None),
+        Some(v) => gpu::Mode::parse(v.as_str().ok_or("config.renderer must be a string")?).map(Some),
     }
 }
 
@@ -73,6 +88,9 @@ impl Engine {
             recs: Vec::new(),
             drawn: HashMap::new(),
             scratch: HashMap::new(),
+            gpu: gpu::Gpu::default(),
+            renderer: renderer_of(obj)?.unwrap_or(gpu::Mode::Auto),
+            gpu_off: None,
         };
         e.set_screen(w_px, h_px, density);
         e.config(config)?;
@@ -106,6 +124,10 @@ impl Engine {
             self.mapper.set_follow_release_ms(ms);
         }
         cfg.remove("followReleaseMs");
+        if let Some(mode) = renderer_of(&cfg)? {
+            self.set_renderer(mode);
+        }
+        cfg.remove("renderer");
         cfg.insert("clickRipples".into(), json!(false));
         if let Some(m) = cfg.get("mode").and_then(Value::as_str) {
             self.mapper.set_user_mode(m);
@@ -114,6 +136,37 @@ impl Engine {
             }
         }
         self.send(HostCmd::Config { silent: true, config: Value::Object(cfg) });
+        Ok(())
+    }
+
+    fn set_renderer(&mut self, mode: gpu::Mode) {
+        if mode == self.renderer {
+            return;
+        }
+        logcat::info(&format!("renderer set to {mode:?}"));
+        self.renderer = mode;
+        self.gpu_off = None;
+        if mode == gpu::Mode::Cpu {
+            self.gpu.release(); // disconnects the windows from Vulkan so the CPU path can lock them
+        }
+        self.drawn.clear();
+    }
+
+    /// `true` while windows are drawn on the GPU: the mode allows it and it has not been given up.
+    pub fn gpu_wanted(&self) -> bool {
+        self.renderer != gpu::Mode::Cpu && self.gpu_off.is_none()
+    }
+
+    /// The GPU path failed with `reason`. `gpu` mode: the error goes on to Kotlin. `auto`: log it, drop every GPU surface,
+    /// and draw with the CPU path from now on (the next `render` redraws everything).
+    pub fn gpu_failed(&mut self, reason: String) -> Result<(), String> {
+        if self.renderer == gpu::Mode::Gpu {
+            return Err(format!("gpu renderer: {reason}"));
+        }
+        logcat::warn(&format!("gpu renderer unavailable, drawing with the CPU path: {reason}"));
+        self.gpu.release();
+        self.gpu_off = Some(reason);
+        self.drawn.clear();
         Ok(())
     }
 
@@ -161,6 +214,8 @@ impl Engine {
         let out = self.world.step(dt_ms / 1000.0, now_ms);
         let probe = self.world.probe();
         self.recs = windows::records(out.frame, &probe, self.density, self.buffer_scale())?;
+        let ids: Vec<i32> = self.recs.iter().map(|r| r.id).collect();
+        self.gpu.retain(&ids);
         Ok(out.audio)
     }
 
@@ -174,7 +229,8 @@ impl Engine {
     }
 
     /// Draws window `id` through `present(item, scratch, density, buffer_scale)` unless it is what the same `surface`
-    /// showed last time at the same place and would look the same (`skip`); `false` = nothing changed.
+    /// showed last time at the same place and would look the same (`skip`); `false` = nothing changed (or `present` returned
+    /// `Ok(false)`: the compositor took no frame, which is tried again next time).
     pub fn render(
         &mut self,
         id: i32,
@@ -182,16 +238,28 @@ impl Engine {
         top: i32,
         surface: usize,
         hold: Box<dyn std::any::Any>,
-        present: impl FnOnce(&Item, &mut surface::Scratch, f64, f64) -> Result<(), String>,
+        present: impl FnOnce(&Item, &mut surface::Scratch, &mut gpu::Gpu, f64, f64) -> Result<bool, String>,
     ) -> Result<bool, String> {
         let rec = self.recs.iter().find(|r| r.id == id).ok_or_else(|| format!("no window {id} in the last step"))?;
         if self.drawn.get(&id).is_some_and(|d| d.left == left && d.top == top && d.surface == surface && skip::looks_the_same(&d.item, &rec.item, self.density.min(self.scale_cap), self.now_ms - d.at_ms)) {
             return Ok(false);
         }
         let k = self.density.min(self.scale_cap);
-        present(&rec.item, self.scratch.entry(id).or_default(), self.density, k)?;
+        if !present(&rec.item, self.scratch.entry(id).or_default(), &mut self.gpu, self.density, k)? {
+            return Ok(false);
+        }
         self.drawn.insert(id, Drawn { item: rec.item.clone(), left, top, surface, at_ms: self.now_ms, _hold: hold });
         Ok(true)
+    }
+
+    /// Which path draws, for the probe line: `gpu <adapter>`, `cpu` or `cpu (gpu unavailable: <reason>)`.
+    fn renderer_label(&self) -> String {
+        match (&self.gpu_off, self.renderer, self.gpu.adapter()) {
+            (Some(why), _, _) => format!("cpu (gpu unavailable: {why})"),
+            (None, gpu::Mode::Cpu, _) => "cpu".into(),
+            (None, _, Some(a)) => format!("gpu {a}"),
+            (None, _, None) => "gpu (not started yet)".into(),
+        }
     }
 
     /// `World::probe()` as JSON, for the A5 `catpet: probe` log line.
@@ -209,6 +277,7 @@ impl Engine {
                     row["px"] = json!(o.px);
                 }
                 row["k"] = json!(k);
+                row["renderer"] = json!(self.renderer_label());
                 row
             })
             .collect();
@@ -238,10 +307,25 @@ mod tests {
             e.step(33.0, now).expect("step");
         }
         assert_eq!(e.recs().len(), 2, "one cat window and one yarn window");
-        let drew = |e: &mut Engine| e.render(0, 10, 20, 1, Box::new(()), |_, s, _, _| s.draw(8, 8, &Item::Ripple(cat_engine::RippleView { x: 0.0, y: 0.0, s: 1.0, t: 0.0 }), (0.0, 0.0), 1.0).map(|_| ())).unwrap();
+        let drew = |e: &mut Engine| e.render(0, 10, 20, 1, Box::new(()), |_, s, _, _, _| s.draw(8, 8, &Item::Ripple(cat_engine::RippleView { x: 0.0, y: 0.0, s: 1.0, t: 0.0 }), (0.0, 0.0), 1.0).map(|_| true)).unwrap();
         assert!(drew(&mut e), "first render draws");
         assert!(!drew(&mut e), "same item, place and surface: nothing changed");
-        assert!(e.render(0, 11, 20, 1, Box::new(()), |_, _, _, _| Ok(())).unwrap(), "moved window draws again");
-        assert!(e.render(7, 0, 0, 1, Box::new(()), |_, _, _, _| Ok(())).is_err(), "unknown window is an error");
+        assert!(e.render(0, 11, 20, 1, Box::new(()), |_, _, _, _, _| Ok(true)).unwrap(), "moved window draws again");
+        assert!(e.render(7, 0, 0, 1, Box::new(()), |_, _, _, _, _| Ok(true)).is_err(), "unknown window is an error");
+    }
+
+    #[test]
+    fn renderer_key_picks_the_path_and_a_gpu_failure_falls_back_only_in_auto() {
+        let with = |r: &str| Engine::new(1, json!({"mode": "roam", "renderScaleCap": 1.5, "followReleaseMs": 3000, "renderer": r}), 1080, 2400, 2.75);
+        assert!(with("vulkan").is_err(), "an unknown renderer is an error, not a default");
+        assert!(!with("cpu").unwrap().gpu_wanted(), "cpu mode never starts the GPU");
+        let mut auto = with("auto").unwrap();
+        assert!(auto.gpu_wanted());
+        auto.gpu_failed("no Vulkan".into()).expect("auto falls back");
+        assert!(!auto.gpu_wanted(), "after the failure the CPU path draws");
+        assert!(auto.probe_json().contains("cpu (gpu unavailable: no Vulkan)"), "the probe line says why");
+        auto.config(json!({"renderer": "gpu"})).unwrap();
+        assert!(auto.gpu_wanted(), "setting the renderer again retries the GPU");
+        assert!(auto.gpu_failed("no Vulkan".into()).is_err(), "gpu mode has no fallback");
     }
 }

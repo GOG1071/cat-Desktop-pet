@@ -160,7 +160,7 @@ threads share). An `AudioTrack` that fails to open logs one line and the Sound r
 
 `android/app/src/main/assets/tuning.json`, read by Kotlin at service start and passed where needed:
 `windowMarginDp 16`, `followReleaseMs 3000`, `playIdleMs 8000`, `longPressMs 500`, `batterySaverFps 15`,
-`frameBudgetMs 10` (ms of CPU per frame at 30 fps; the governor scales it to the current interval), `renderScaleCap 1.5`, `maxExtraCats 0`. Every value is `provisional` until phase 5 measures it on
+`frameBudgetMs 10` (ms of CPU per frame at 30 fps; the governor scales it to the current interval), `renderScaleCap 1.5`, `renderer auto` (`auto` | `gpu` | `cpu`, below), `maxExtraCats 0`. Every value is `provisional` until phase 5 measures it on
 a phone, except the two below, which the Owner confirmed for v1.
 
 - Owner decision on phase 1 (Pixel 4 XL, `progress/1-bench.md`; no px met the D2 half-budget, so the rule gave the lowest
@@ -171,6 +171,15 @@ a phone, except the two below, which the Owner confirmed for v1.
 - Re-measure: the desktop GPU lane is adding a per-pose shape cache to cat-engine render. The fixed geometry cost
   (about 4.7 ms per draw at px 1.0 on the phone) dominates there too, so `renderScaleCap` and `maxExtraCats` are to be
   re-measured with the D2 rule after that cache lands. Not part of phase 2; no value changes until then.
+
+- `renderer` (phase 5, after the CPU path measured ~26-31 ms per frame on little cores): `auto` draws each window on the GPU
+  (`android/native/src/gpu`: vello scene, Vulkan wgpu surface from the window's `ANativeWindow`, alpha PreMultiplied or Inherit,
+  one device for all windows) and falls back to the tiny-skia path of A4 when Vulkan or vello cannot start or a frame fails
+  (logcat `catpet: gpu renderer unavailable ...`, and the `renderer` field of the `nativeProbe` rows); `gpu` has no fallback
+  (a failure throws); `cpu` never starts the GPU. The key is optional in the native config (default `auto`), the JNI export
+  list is unchanged. A window is on exactly one path at a time: a Vulkan swap chain and `ANativeWindow_lock` cannot share it,
+  so a fallback drops every GPU surface first. With the GPU the buffer size still comes from Kotlin's `setFixedSize`
+  (read back with `ANativeWindow_getWidth/Height`).
 
 ## A9. Versions, signing, artifacts
 
