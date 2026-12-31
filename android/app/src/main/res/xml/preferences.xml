@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contract A6: keys are the engine's camelCase keys. Defaults mirror SettingsMapping (Android defaults). -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory android:title="@string/cat_category" app:iconSpaceReserved="false">
+        <ListPreference
+            android:key="coat"
+            android:title="@string/coat"
+            android:defaultValue="kitsune"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+        <ListPreference
+            android:key="scale"
+            android:title="@string/size"
+            android:defaultValue="0.5"
+            android:entries="@array/size_values"
+            android:entryValues="@array/size_values"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+        <ListPreference
+            android:key="mode"
+            android:title="@string/behaviour"
+            android:defaultValue="roam"
+            android:entries="@array/behaviour_entries"
+            android:entryValues="@array/behaviour_values"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+        <Preference
+            android:key="extraCatsInfo"
+            android:title="@string/extra_cats"
+            android:persistent="false"
+            android:selectable="false"
+            app:iconSpaceReserved="false" />
+        <Preference
+            android:key="extraCatsAdd"
+            android:title="@string/extra_cats_add"
+            android:persistent="false"
+            app:iconSpaceReserved="false" />
+        <Preference
+            android:key="extraCatsClear"
+            android:title="@string/extra_cats_clear"
+            android:persistent="false"
+            app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat
+            android:key="yarnEnabled"
+            android:title="@string/yarn_ball"
+            android:defaultValue="true"
+            app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat
+            android:key="reactClicks"
+            android:title="@string/react_to_taps"
+            android:defaultValue="true"
+            app:iconSpaceReserved="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/sound_category" app:iconSpaceReserved="false">
+        <SwitchPreferenceCompat
+            android:key="sound"
+            android:title="@string/sound"
+            android:defaultValue="true"
+            app:iconSpaceReserved="false" />
+        <SeekBarPreference
+            android:key="soundVolume"
+            android:title="@string/volume"
+            android:defaultValue="75"
+            android:max="100"
+            app:min="0"
+            app:showSeekBarValue="true"
+            app:iconSpaceReserved="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/look_category" app:iconSpaceReserved="false">
+        <SwitchPreferenceCompat
+            android:key="showOutline"
+            android:title="@string/outline"
+            android:defaultValue="false"
+            app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat
+            android:key="showShadow"
+            android:title="@string/shadow"
+            android:defaultValue="false"
+            app:iconSpaceReserved="false" />
+        <ListPreference
+            android:key="maxFps"
+            android:title="@string/frame_rate"
+            android:defaultValue="60"
+            android:entries="@array/fps_values"
+            android:entryValues="@array/fps_values"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <Preference
+        android:key="desktopOnlyNote"
+        android:summary="@string/desktop_only_note"
+        android:persistent="false"
+        android:selectable="false"
+        app:iconSpaceReserved="false" />
+</PreferenceScreen>

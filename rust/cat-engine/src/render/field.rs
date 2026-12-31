@@ -10,6 +10,12 @@ use super::volumes::*;
 use crate::contract::Pose;
 
 const PAD: f64 = 7.0;
+
+/// Bench/test switch: `true` runs the scalar `melt` (what a CPU without AVX2 runs, the phone included) on any CPU.
+#[allow(dead_code)]
+pub fn force_scalar(on: bool) {
+    simd::SCALAR_ONLY.store(on, std::sync::atomic::Ordering::Relaxed);
+}
 const FAR: f32 = 30.0;
 
 #[derive(Clone, Copy, Default)]

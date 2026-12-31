@@ -24,7 +24,22 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    // R8 is on for release; proguard-rules.pro keeps NativeEngine and its external methods (JNI looks them up by name).
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("jniLibs").get().asFile)
+}
+
+dependencies {
+    implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("androidx.preference:preference:1.2.1")
+    testImplementation("junit:junit:4.13.2")
 }
 
 // Builds libcat_engine_android.so for both ABIs into build/jniLibs/<abi>/ (A1). Cargo runs through
@@ -41,7 +56,7 @@ val cargoNdk by tasks.registering(Exec::class) {
         "bash", "-c",
         "if command -v mise >/dev/null 2>&1 && [ -z \"\${CATPET_NO_MISE:-}\" ]; then " +
             "c='mise x rust@1.100.1 -- cargo'; else c=cargo; fi; " +
-            "exec nice \$c ndk -t arm64-v8a -t x86_64 -o \"\$0\" build --release --manifest-path \"\$1\"",
+            "exec nice \$c ndk --platform 26 -t arm64-v8a -t x86_64 -o \"\$0\" build --release --manifest-path \"\$1\"",
         outDir.absolutePath, manifest.absolutePath,
     )
 }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="card_bg">#FFF4C2</color>
+    <color name="card_text">#3A2F00</color>
+    <color name="start_green">#2E9E5B</color>
+    <color name="start_grey">#B8B8B8</color>
+    <color name="chip_bg">#CC202020</color>
+    <color name="chip_text">#FFFFFF</color>
+</resources>

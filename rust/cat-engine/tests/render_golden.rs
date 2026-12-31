@@ -12,9 +12,13 @@ use serde_json::Value;
 use std::path::PathBuf;
 use tiny_skia::Pixmap;
 
+mod dl_ref;
+
 /// Which canvas draws: the tiny-skia one, or (feature `gpu`) the vello one on an offscreen Vulkan device.
 enum Be {
     Cpu,
+    /// The display list (Android canvas backend), replayed by the tiny-skia reference interpreter in `dl_ref`.
+    Dl(cat_engine::render::dlist::DisplayList),
     #[cfg(feature = "gpu")]
     Gpu(Box<cat_engine::render::gpu_target::GpuTarget>),
 }
@@ -28,7 +32,7 @@ const GPU_SLACK: f64 = 0.001;
 impl Be {
     fn slack(&self) -> f64 {
         match self {
-            Be::Cpu => 0.0,
+            Be::Cpu | Be::Dl(_) => 0.0,
             #[cfg(feature = "gpu")]
             Be::Gpu(_) => GPU_SLACK,
         }
@@ -36,6 +40,10 @@ impl Be {
     fn item(&mut self, pm: &mut Pixmap, item: &Item, origin: (f64, f64), dpr: f64) {
         match self {
             Be::Cpu => cat_engine::render::draw_item(&mut pm.as_mut(), item, origin, dpr),
+            Be::Dl(dl) => {
+                cat_engine::render::dlist::record_item(dl, item, origin, dpr);
+                dl_ref::replay(dl.data(), &mut pm.as_mut());
+            }
             #[cfg(feature = "gpu")]
             Be::Gpu(g) => {
                 let mut scene = vello::Scene::new();
@@ -47,6 +55,7 @@ impl Be {
     fn toast(&mut self, pm: &mut Pixmap, t: &ToastView, now_ms: f64, surface: (f64, f64), origin: (f64, f64), dpr: f64) {
         match self {
             Be::Cpu => cat_engine::render::draw_toast(&mut pm.as_mut(), t, now_ms, surface.0, surface.1, origin, dpr),
+            Be::Dl(_) => panic!("the display list has no toast"),
             #[cfg(feature = "gpu")]
             Be::Gpu(g) => {
                 let mut scene = vello::Scene::new();
@@ -201,6 +210,15 @@ fn render_ripple(be: &mut Be, e: &Value) -> Pixmap {
 #[test]
 fn every_cat_yarn_and_ripple_golden_matches_the_js() {
     run_goldens(&mut Be::Cpu);
+}
+
+/// The recorder is correct when the list, replayed by the tiny-skia reference interpreter, passes the same goldens at the
+/// same tolerance as the CPU canvas (no slack). Also prints the list size (floats) of the largest entry.
+#[test]
+fn every_cat_yarn_and_ripple_golden_matches_the_js_dlist() {
+    // GOLDEN_SCALAR=1: the scalar melt loop (the phone's path) instead of AVX2
+    cat_engine::render::dlist::force_scalar(std::env::var("GOLDEN_SCALAR").is_ok());
+    run_goldens(&mut Be::Dl(cat_engine::render::dlist::DisplayList::new()));
 }
 
 #[cfg(feature = "gpu")]

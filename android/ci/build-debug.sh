@@ -23,6 +23,6 @@ apk="$repo/android/app/build/outputs/apk/debug/app-debug.apk"
 [ -f "$apk" ] || die "no APK at $apk"
 listing=$(unzip -l "$apk") || die "cannot read $apk"
 for abi in arm64-v8a x86_64; do
-  echo "$listing" | grep -q "lib/$abi/libcat_engine_android.so" || die "APK has no lib/$abi/libcat_engine_android.so"
+  grep -q "lib/$abi/libcat_engine_android.so" <<<"$listing" || die "APK has no lib/$abi/libcat_engine_android.so"
 done
 echo "build-debug: OK $apk"

@@ -26,13 +26,21 @@ pub struct Row<'a> {
     pub gs: f32,
 }
 
+/// Bench/test switch: take the scalar loops even where AVX2 exists (the phone's path), see `dlist::force_scalar`.
+pub static SCALAR_ONLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// True when `row` can run on this CPU.
 pub fn available() -> bool {
     #[cfg(target_arch = "x86_64")]
     {
-        std::arch::is_x86_feature_detected!("avx2")
+        !SCALAR_ONLY.load(std::sync::atomic::Ordering::Relaxed) && std::arch::is_x86_feature_detected!("avx2")
     }
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(target_arch = "aarch64")]
+    {
+        // NEON is part of the aarch64 baseline: no run-time detection
+        !SCALAR_ONLY.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     {
         false
     }
@@ -45,10 +53,15 @@ pub fn row(r: &Row, f: &mut [f32], x0: usize, x1: usize) {
         // SAFETY: `available()` found AVX2.
         unsafe { avx2::row(r, f, x0, x1) }
     }
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(target_arch = "aarch64")]
+    {
+        // SAFETY: NEON is part of the aarch64 baseline.
+        unsafe { neon::row(r, f, x0, x1) }
+    }
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     {
         let _ = (r, f, x0, x1);
-        unreachable!("melt::row without AVX2")
+        unreachable!("melt::row without SIMD")
     }
 }
 
@@ -133,6 +146,97 @@ mod avx2 {
                     let skip = _mm256_or_ps(_mm256_cmp_ps::<_CMP_GT_OQ>(cb[i], oldk[i]), _mm256_cmp_ps::<_CMP_GT_OQ>(cb[i], pad));
                     let out = _mm256_blendv_ps(old[i], v, _mm256_andnot_ps(skip, alive[i]));
                     _mm256_storeu_ps(buf.as_mut_ptr().add(8 * i), out);
+                }
+                f[xs..xs + n].copy_from_slice(&buf[..n]);
+            }
+            xs += W;
+        }
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+mod neon {
+    use super::Row;
+    use std::arch::aarch64::*;
+
+    /// Vectors of four cells handled together (see the AVX2 module: the best-so-far of one vector is a dependency chain).
+    /// Same operations as the AVX2 path, each a separate multiply and add (no fused multiply-add), so the results match.
+    const V: usize = 3;
+    const W: usize = 4 * V;
+
+    #[target_feature(enable = "neon")]
+    pub unsafe fn row(r: &Row, f: &mut [f32], x0: usize, x1: usize) {
+        let (nj, len) = (r.c.len(), f.len());
+        let (gx, gs) = (vdupq_n_f32(r.gx), vdupq_n_f32(r.gs));
+        let lane = vld1q_f32([0.0f32, 1.0, 2.0, 3.0].as_ptr());
+        let (kv, pad, far, mx, dv) = (vdupq_n_f32(r.k), vdupq_n_f32(r.pad), vdupq_n_f32(r.far), vdupq_n_f32(r.mx), vdupq_n_f32(r.dv));
+        let (xlast, m7, zero, none) = (vdupq_n_f32(x1 as f32), vdupq_n_f32(-7.0), vdupq_n_f32(0.0), vdupq_n_f32(-1e30));
+        let (eps, eight, four) = (vdupq_n_f32(1e-6), vdupq_n_f32(8.0), vdupq_n_f32(4.0));
+        let zmask = vdupq_n_u32(0);
+        let mut xs = x0;
+        while xs <= x1 {
+            // W cells; past the row end they read as FAR and are never written
+            let n = (len - xs).min(W);
+            let mut buf = [30.0f32; W];
+            buf[..n].copy_from_slice(&f[xs..xs + n]);
+            let (mut old, mut u, mut oldk, mut alive) = ([zero; V], [zero; V], [zero; V], [zmask; V]);
+            let mut any = zmask;
+            for i in 0..V {
+                old[i] = vld1q_f32(buf.as_ptr().add(4 * i));
+                let xv = vaddq_f32(vdupq_n_f32((xs + 4 * i) as f32), lane);
+                u[i] = vaddq_f32(gx, vmulq_f32(xv, gs));
+                oldk[i] = vaddq_f32(old[i], kv);
+                let lim = vaddq_f32(far, vminq_f32(oldk[i], pad));
+                let du = vsubq_f32(u[i], mx);
+                let d2 = vaddq_f32(vmulq_f32(du, du), dv);
+                let mut a = vandq_u32(vcgeq_f32(old[i], m7), vcgeq_f32(lim, zero));
+                a = vandq_u32(a, vcleq_f32(d2, vmulq_f32(lim, lim)));
+                alive[i] = vandq_u32(a, vcleq_f32(xv, xlast));
+                any = vorrq_u32(any, alive[i]);
+            }
+            if vmaxvq_u32(any) != 0 {
+                let (mut best, mut left, mut right, mut cb, mut flag, mut prev) = ([none; V], [zero; V], [zero; V], [none; V], [zmask; V], [zero; V]);
+                let (lastc, lasta) = (vdupq_n_f32(r.c[nj - 1]), vdupq_n_f32(r.a[nj - 1]));
+                let (firstc, firsta) = (vdupq_n_f32(r.c[0]), vdupq_n_f32(r.a[0]));
+                let mut first = [zero; V];
+                for i in 0..V {
+                    prev[i] = vaddq_f32(vmulq_f32(u[i], lastc), lasta);
+                    first[i] = vaddq_f32(vmulq_f32(u[i], firstc), firsta);
+                }
+                for jj in 0..nj {
+                    let (cj, aj) = (vdupq_n_f32(*r.c.get_unchecked(jj)), vdupq_n_f32(*r.a.get_unchecked(jj)));
+                    let compass = jj % r.coarse == 0;
+                    for i in 0..V {
+                        let g = vaddq_f32(vmulq_f32(u[i], cj), aj);
+                        right[i] = vbslq_f32(flag[i], g, right[i]);
+                        let nb = vcgtq_f32(g, best[i]);
+                        left[i] = vbslq_f32(nb, prev[i], left[i]);
+                        best[i] = vmaxq_f32(g, best[i]);
+                        flag[i] = nb;
+                        prev[i] = g;
+                        if compass {
+                            cb[i] = vmaxq_f32(g, cb[i]);
+                        }
+                    }
+                }
+                for i in 0..V {
+                    let rt = vbslq_f32(flag[i], first[i], right[i]);
+                    let bend = vsubq_f32(vsubq_f32(vaddq_f32(best[i], best[i]), left[i]), rt);
+                    let d = vsubq_f32(rt, left[i]);
+                    let add = vdivq_f32(vmulq_f32(d, d), vmulq_f32(eight, bend));
+                    let b = vbslq_f32(vcgtq_f32(bend, eps), vaddq_f32(best[i], add), best[i]);
+                    let v = if r.k != 0.0 {
+                        let diff = vabsq_f32(vsubq_f32(b, old[i]));
+                        let hh = vdivq_f32(vmaxq_f32(vsubq_f32(kv, diff), zero), kv);
+                        let t = vdivq_f32(vmulq_f32(vmulq_f32(hh, hh), kv), four);
+                        vsubq_f32(vminq_f32(b, old[i]), t)
+                    } else {
+                        vminq_f32(b, old[i])
+                    };
+                    // the coarse (compass) value decides whether the cell is touched at all
+                    let skip = vorrq_u32(vcgtq_f32(cb[i], oldk[i]), vcgtq_f32(cb[i], pad));
+                    let out = vbslq_f32(vbicq_u32(alive[i], skip), v, old[i]);
+                    vst1q_f32(buf.as_mut_ptr().add(4 * i), out);
                 }
                 f[xs..xs + n].copy_from_slice(&buf[..n]);
             }
