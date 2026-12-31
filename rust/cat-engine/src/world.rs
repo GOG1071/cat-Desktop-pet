@@ -27,6 +27,16 @@ pub(crate) fn coat_known(name: &str) -> bool {
         .contains(name)
 }
 
+/// What `World::probe` reports per cat.
+#[derive(Debug, Clone)]
+pub struct Probe {
+    pub x: f64,
+    pub y: f64,
+    pub state: &'static str,
+    pub hotspot: (f64, f64),
+    pub yarn: (f64, f64, f64),
+}
+
 pub struct World {
     pub(crate) rng: SharedRng,
     pub(crate) cfg: Cfg,
@@ -257,6 +267,23 @@ impl World {
         let mut all = ripple_items;
         all.extend(items.into_iter().map(|(_, i)| i));
         self.finish_out(all, dirty)
+    }
+
+    /// Test hook (not part of the frozen contract): one row per cat of the last frame, for the trace replay.
+    pub fn probe(&self) -> Vec<Probe> {
+        self.pets
+            .iter()
+            .map(|p| {
+                let c = p.frame_cat.as_ref();
+                Probe {
+                    x: c.map_or(f64::NAN, |c| c.x),
+                    y: c.map_or(f64::NAN, |c| c.y),
+                    state: p.state,
+                    hotspot: c.map_or((f64::NAN, f64::NAN), |c| c.hotspot),
+                    yarn: (p.yarn.b.x, p.yarn.b.y, p.yarn.b.z),
+                }
+            })
+            .collect()
     }
 
     fn finish_out(&mut self, items: Vec<Item>, mut dirty: Vec<Rect>) -> StepOut {
