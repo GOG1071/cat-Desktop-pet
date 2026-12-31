@@ -32,14 +32,14 @@ export RUSTFLAGS="-C link-arg=-Wl,-rpath,$PRIV"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/rust/Cargo.toml" | head -1)
 mkdir -p "$root/DEBIAN" "$work/debian"
 echo "Source: cat-cursor-pet" > "$work/debian/control"
-deps=$(cd "$work" && dpkg-shlibdeps -O -l"$root$PRIV" -e"$root/usr/bin/CatCursorPet" -e"$root/usr/bin/CatCursorPetOverlay" 2>/dev/null \
+deps=$(cd "$work" && dpkg-shlibdeps -O -l"$root$PRIV" -e"$root/usr/bin/CatCursorPet" -e"$root/usr/bin/CatCursorPetOverlay" -e"$root/usr/bin/CatCursorPetNative" 2>/dev/null \
        | sed -n 's/^shlibs:Depends=//p')
 cat > "$root/DEBIAN/control" <<CTRL
 Package: cat-cursor-pet
 Version: $version
 Architecture: amd64
 Maintainer: Cat Cursor Pet Linux port <noreply@github.com>
-Depends: $deps, pulseaudio-utils
+Depends: $deps, libvulkan1, pulseaudio-utils
 Recommends: gstreamer1.0-plugins-good
 Section: games
 Priority: optional
