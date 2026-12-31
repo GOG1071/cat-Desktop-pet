@@ -22,3 +22,8 @@ sha2 = "0.11"
 # asset loader use them, so the "unused dependency" warning is expected until phase 2.
 [lints.cargo]
 unused_dependencies = "allow"
+
+# A plain program that prints p50/p95 draw times and gates on the C4.6 budget (see the file's header).
+[[bench]]
+name = "render_bench"
+harness = false
