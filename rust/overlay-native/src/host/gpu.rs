@@ -78,6 +78,9 @@ struct V { @builtin(position) p: vec4<f32> };
         size: (u32, u32),
         /// The surface texture `acquire` got, consumed by `draw`.
         pending: Option<wgpu::SurfaceTexture>,
+        /// The swap chain was reported suboptimal: reconfigure after the held texture is presented (wgpu panics when a
+        /// surface is configured while a `SurfaceTexture` is still alive; seen after an `r` hop between outputs).
+        stale: bool,
         pub adapter: String,
         ctx: RenderContext,
     }
@@ -137,7 +140,7 @@ struct V { @builtin(position) p: vec4<f32> };
                 cache: None,
             });
             let bg = Self::bind(dev, &bgl, &rs);
-            Ok(GpuPath { rs, renderer, pipe, bgl, bg, scene: Scene::new(), size: (w, h), pending: None, adapter, ctx })
+            Ok(GpuPath { rs, renderer, pipe, bgl, bg, scene: Scene::new(), size: (w, h), pending: None, stale: false, adapter, ctx })
         }
 
         fn bind(dev: &wgpu::Device, bgl: &wgpu::BindGroupLayout, rs: &RenderSurface<'static>) -> wgpu::BindGroup {
@@ -150,6 +153,7 @@ struct V { @builtin(position) p: vec4<f32> };
                 return;
             }
             self.pending = None;
+            self.stale = false;
             self.ctx.resize_surface(&mut self.rs, w, h);
             self.bg = Self::bind(&self.ctx.devices[self.rs.dev_id].device, &self.bgl, &self.rs);
             self.size = (w, h);
@@ -168,7 +172,7 @@ struct V { @builtin(position) p: vec4<f32> };
                 }
                 wgpu::CurrentSurfaceTexture::Suboptimal(t) => {
                     self.pending = Some(t);
-                    self.ctx.configure_surface(&self.rs);
+                    self.stale = true;
                     Ok(true)
                 }
                 wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => Ok(false),
@@ -219,6 +223,9 @@ struct V { @builtin(position) p: vec4<f32> };
             queue.submit([enc.finish()]);
             queue.present(st);
             let _ = device.poll(wgpu::PollType::Poll);
+            if std::mem::take(&mut self.stale) {
+                self.ctx.configure_surface(&self.rs);
+            }
             Ok(Drawn::Presented)
         }
     }

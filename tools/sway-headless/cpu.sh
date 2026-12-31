@@ -10,7 +10,8 @@
 #       settings.json and `hyprctl monitors` scale/size next to the numbers.
 #
 # Output: one markdown table per scenario on stdout (per process group: cpu% of one core, mean of the runs and each run),
-# and the raw JSON lines in $CATPET_CPU_RAW if set. Needs python3.
+# and the raw JSON lines in $CATPET_CPU_RAW if set. $CATPET_CPU_PATHLOG, if set, collects the renderer-path log lines
+# of each run (GPU adapter, CPU fallback). Needs python3.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 cmd=${1:-}; shift || true
@@ -119,6 +120,8 @@ PY2
         for _ in $(seq 1 100); do pgrep -P $app >/dev/null && break; sleep 0.2; done
         python3 -c "$CATPET_SAMPLER" $app "$CATPET_SECS" "$CATPET_WARM" "$CATPET_LABEL" >"$CATPET_SWAY_ROOT/sample.json" 2>"$CATPET_SWAY_ROOT/sample.err"
         rc=$?
+        # which renderer path the helper took (GPU adapter or CPU fallback), for CATPET_CPU_PATHLOG
+        [ -n "${CATPET_CPU_PATHLOG:-}" ] && grep -ho "GPU renderer (vello on wgpu): [^\"]*\|using the CPU renderer[^\"]*\|native helper ([A-Za-z]*) started\|falling back[^\"]*" "$d/runtime_rust.log" 2>/dev/null | sort -u >> "$CATPET_CPU_PATHLOG"
         kill $app 2>/dev/null; wait $app 2>/dev/null
         cat "$CATPET_SWAY_ROOT/sample.json"
         [ $rc -eq 0 ] || { cat "$CATPET_SWAY_ROOT/sample.err" >&2; tail -5 "$CATPET_SWAY_ROOT/app.log" >&2; }
