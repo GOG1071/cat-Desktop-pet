@@ -22,7 +22,7 @@ class FrameGovernorTest {
         assertEquals(60.0, g.fps, 0.01)
         // 60 fps budget = 10 ms * 16.7 / 33.3 = 5 ms; 8 ms frames are over it.
         var changed = false
-        repeat(12) { changed = g.record(8.0) }
+        repeat(45) { changed = g.record(8.0) }
         assertTrue(changed); assertEquals(30.0, g.fps, 0.01)
         // At 30 fps the budget is 10 ms: 8 ms is fine and must not step down again.
         repeat(100) { assertFalse(g.record(8.0)) }
@@ -35,8 +35,37 @@ class FrameGovernorTest {
 
     @Test fun reconfiguringWithTheSameRateAndCapKeepsTheLevel() {
         val g = governor(60f, 60)
-        repeat(12) { g.record(8.0) }
+        repeat(45) { g.record(8.0) }
         assertFalse(g.configure(60f, 60)); assertEquals(30.0, g.fps, 0.01)
         assertTrue(g.configure(60f, 30)); assertEquals(30.0, g.fps, 0.01)
+    }
+
+    @Test fun aShortSpikeDoesNotStepDownButASustainedOverrunDoes() {
+        val g = governor(60f, 60)
+        repeat(44) { assertFalse(g.record(30.0)) }
+        assertEquals(60.0, g.fps, 0.01)
+        assertTrue(g.record(30.0)); assertEquals(30.0, g.fps, 0.01)
+    }
+
+    @Test fun theRenderScaleStepsDownBeforeTheFrameRateAndTheLogKeepsTheCost() {
+        val g = FrameGovernor(10.0, 1.5).also { it.configure(60f, 30) }
+        assertEquals(1.5, g.scaleCap, 1e-9); assertEquals(30.0, g.fps, 0.01)
+        repeat(45) { g.record(30.0) }
+        assertEquals(1.25, g.scaleCap, 1e-9); assertEquals(30.0, g.fps, 0.01); assertEquals(30.0, g.lastStepCostMs, 0.01)
+        repeat(45) { g.record(30.0) }
+        assertEquals(1.0, g.scaleCap, 1e-9); assertEquals(30.0, g.fps, 0.01)
+        repeat(45) { g.record(30.0) }
+        assertEquals(1.0, g.scaleCap, 1e-9); assertEquals(20.0, g.fps, 0.01)
+        // Plenty of headroom: the frame rate comes back first, then the scale, each after a long run.
+        repeat(90) { g.record(2.0) }
+        assertEquals(30.0, g.fps, 0.01); assertEquals(1.0, g.scaleCap, 1e-9)
+        repeat(90) { g.record(2.0) }
+        assertEquals(1.25, g.scaleCap, 1e-9)
+    }
+
+    @Test fun aCapAtOrUnderTheFloorHasNoScaleSteps() {
+        val g = FrameGovernor(10.0, 1.0).also { it.configure(60f, 30) }
+        repeat(45) { g.record(30.0) }
+        assertEquals(1.0, g.scaleCap, 1e-9); assertEquals(20.0, g.fps, 0.01)
     }
 }

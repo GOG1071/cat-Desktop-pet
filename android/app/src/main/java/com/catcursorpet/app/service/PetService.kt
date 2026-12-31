@@ -51,6 +51,7 @@ class PetService : Service() {
     private var sound: SoundOut? = null
     private var windows: OverlayWindows? = null
     private var loop: FrameLoop? = null
+    private var governor: FrameGovernor? = null
     private var density = 1f
     private var hidden = false
     private var screenOn = true
@@ -145,7 +146,8 @@ class PetService : Service() {
             this, handler, tuning, d,
             touch = ::onTouch, onDoubleTap = ::startPlay, onPlayTouch = ::resetPlayIdle, onPlayStopped = ::playStopped,
         )
-        loop = FrameLoop(FrameGovernor(tuning.frameBudgetMs.toDouble()), ::onFrame)
+        governor = FrameGovernor(tuning.frameBudgetMs.toDouble(), tuning.renderScaleCap.toDouble())
+        loop = FrameLoop(governor!!, onStep = ::applyRenderScale, onFrame = ::onFrame)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
@@ -186,7 +188,7 @@ class PetService : Service() {
     }
 
     private fun shutdown() {
-        loop?.stop(); loop = null
+        loop?.stop(); loop = null; governor = null
         handler.removeCallbacks(playIdle)
         windows?.removeAll(); windows = null
         sound?.stop(); sound = null
@@ -199,20 +201,38 @@ class PetService : Service() {
         PetState.set(running = false)
     }
 
-    private fun onFrame(nowMs: Double, dtMs: Double) {
+    /** One frame; true when at least one window was drawn (the governor times only those). */
+    private fun onFrame(nowMs: Double, dtMs: Double): Boolean {
         try {
             val e = engine
-            val ws = windows ?: return
+            val ws = windows ?: return false
             val n = NativeEngine.nativeStep(e, dtMs, nowMs, records)
             check(n in 0..MAX_WINDOWS) { "nativeStep returned $n window records" }
             ws.sync(records, n)
-            ws.forEachReady { id, surface, left, top -> NativeEngine.nativeRender(e, id, surface, left, top) }
+            var drew = false
+            ws.forEachReady { id, surface, left, top -> if (NativeEngine.nativeRender(e, id, surface, left, top)) drew = true }
             frames++
             if (frames % 30L == 0L) CatLog.line("frame n=$frames")
             if (com.catcursorpet.app.BuildConfig.DEBUG && nowMs - lastProbeMs >= 1000) {
                 lastProbeMs = nowMs.toLong()
                 CatLog.line("probe ${NativeEngine.nativeProbe(e)}")
             }
+            return drew
+        } catch (t: Throwable) {
+            fail(t)
+            return false
+        }
+    }
+
+    /**
+     * The governor lowered or raised the render scale: the engine's `renderScaleCap` (the cat's px, its redraw cache) and
+     * the windows' buffer size change together, on this thread, so the next frame draws at the new scale.
+     */
+    private fun applyRenderScale() {
+        val cap = governor?.scaleCap ?: return
+        try {
+            NativeEngine.nativeConfig(engine, """{"renderScaleCap":$cap}""")
+            windows?.setRenderScaleCap(cap.toFloat())
         } catch (t: Throwable) {
             fail(t)
         }
@@ -302,7 +322,7 @@ class PetService : Service() {
 
     private fun configJson() = SettingsMapping.toJson(
         prefs.all, tuning.maxExtraCats,
-        mapOf("renderScaleCap" to tuning.renderScaleCap.toDouble(), "followReleaseMs" to tuning.followReleaseMs),
+        mapOf("renderScaleCap" to (governor?.scaleCap ?: tuning.renderScaleCap.toDouble()), "followReleaseMs" to tuning.followReleaseMs),
     )
 
     @Suppress("DEPRECATION")

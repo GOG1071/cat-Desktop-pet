@@ -6,6 +6,7 @@
 
 pub mod audio;
 pub mod jni_api;
+pub mod skip;
 pub mod surface;
 pub mod touch;
 pub mod windows;
@@ -23,6 +24,8 @@ struct Drawn {
     left: i32,
     top: i32,
     surface: usize,
+    /// `now_ms` of the step this was drawn in (idle states redraw at ~15 fps, see `skip`).
+    at_ms: f64,
     /// Keeps the window's native object alive, so a new Surface can never reuse `surface` (the address) and look drawn.
     _hold: Box<dyn std::any::Any>,
 }
@@ -171,7 +174,7 @@ impl Engine {
     }
 
     /// Draws window `id` through `present(item, scratch, density, buffer_scale)` unless it is what the same `surface`
-    /// showed last time at the same place; `false` = nothing changed.
+    /// showed last time at the same place and would look the same (`skip`); `false` = nothing changed.
     pub fn render(
         &mut self,
         id: i32,
@@ -182,12 +185,12 @@ impl Engine {
         present: impl FnOnce(&Item, &mut surface::Scratch, f64, f64) -> Result<(), String>,
     ) -> Result<bool, String> {
         let rec = self.recs.iter().find(|r| r.id == id).ok_or_else(|| format!("no window {id} in the last step"))?;
-        if self.drawn.get(&id).is_some_and(|d| d.item == rec.item && d.left == left && d.top == top && d.surface == surface) {
+        if self.drawn.get(&id).is_some_and(|d| d.left == left && d.top == top && d.surface == surface && skip::looks_the_same(&d.item, &rec.item, self.density.min(self.scale_cap), self.now_ms - d.at_ms)) {
             return Ok(false);
         }
         let k = self.density.min(self.scale_cap);
         present(&rec.item, self.scratch.entry(id).or_default(), self.density, k)?;
-        self.drawn.insert(id, Drawn { item: rec.item.clone(), left, top, surface, _hold: hold });
+        self.drawn.insert(id, Drawn { item: rec.item.clone(), left, top, surface, at_ms: self.now_ms, _hold: hold });
         Ok(true)
     }
 

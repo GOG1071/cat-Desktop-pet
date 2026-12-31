@@ -47,7 +47,7 @@ class OverlayWindows(
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val vc = ViewConfiguration.get(context)
     private val marginPx = tuning.windowMarginDp * density
-    private val bufferScale = min(1f, tuning.renderScaleCap / density)
+    private var bufferScale = min(1f, tuning.renderScaleCap / density)
     private val windows = linkedMapOf<Int, Win>()
     private var play: PlayLayer? = null
 
@@ -136,6 +136,14 @@ class OverlayWindows(
         wm.removeView(layer.root)
         CatLog.line("windows n=$windowCount")
         if (notify) onPlayStopped()
+    }
+
+    /** The governor's render-scale cap (A4): every buffer is re-fixed at the new size, the compositor scales it to the window. */
+    fun setRenderScaleCap(cap: Float) {
+        val scale = min(1f, cap / density)
+        if (scale == bufferScale) return
+        bufferScale = scale
+        for (w in windows.values) w.surfaceView.holder.setFixedSize(bufferSize(w.lp.width), bufferSize(w.lp.height))
     }
 
     private fun place(id: Int, x0: Float, y0: Float, x1: Float, y1: Float) {
