@@ -109,9 +109,14 @@ impl Pose {
 /// `opts.fx` of `CatRig.draw` (`rig.js:1701`): false only turns the effect layers off; strengths live in `Pose::fx`.
 pub type Fx = bool;
 
-/// opts of `draw(ctx, pose, opts)`, `rig.js:1701`. The cat is drawn with its ground point at the item's origin.
+/// opts of `draw(ctx, pose, opts)`, `rig.js:1701`, as `drawPet` passes them (`pet-app.js:1094-1103`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DrawOpts {
+    /// The cat's ground point in surface CSS px (`c.x`, `c.y`); `draw_item` translates there.
+    pub x: f64,
+    pub y: f64,
+    /// `opts.view` = `[0, 0, W, H]` in surface CSS px: the MEOW bubble is clamped inside it (`rig.js:1580`).
+    pub view: Rect,
     pub coat: String,
     pub scale: f64,
     /// Device pixels per CSS px at the cat's scale (`scale * dpr`): picks the fine path above 3 (`rig.js:1704-1716`).
