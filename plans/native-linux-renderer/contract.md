@@ -59,7 +59,7 @@ pub struct Rect { pub x0: f64, pub y0: f64, pub x1: f64, pub y1: f64 }       // 
 pub const CAT_BOX: [f64; 4];      // cat damage box at scale 1 relative to the ground point; the box at scale s is each value * s; measured in
                                   // phase 1 (C4.5) + 4 px, never below the JS catBox -130,-180,130,88 (see tests/golden/extents.json)
 pub struct Pose { /* mirrors www/engine/pose.js rest(): root, pelvis, chest, head, earL/R, legFL/FR/BL/BR, tail, eyes, mouth, spinner, shadow, fx;
-                    serde camelCase; Pose::rest() == pose.js rest(), both checked by contract_test */ }
+                    serde camelCase, legs renamed explicitly to pose.js's legFL/legFR/legBL/legBR; Pose::rest() == pose.js rest(), both checked by contract_test */ }
 pub struct DrawOpts { pub coat: String, pub scale: f64, pub px: f64, pub outline: bool, pub shadow: bool,
                       pub bones: bool, pub fx: Fx }                            // opts of draw(ctx,pose,opts), rig.js:1701
 pub type Fx = bool;               // opts.fx !== false (rig.js:1701): only switches the effect layers; strengths are Pose::fx
@@ -147,7 +147,7 @@ All produced from the CURRENT `www/` by `tools/golden/` (Bun + `@napi-rs/canvas`
   not drawn. Frame: whole 1920x1080 surface at dpr 1 after 5 s of a scenario at seed 1, with the recorded inputs.
 - `tests/golden/extents.json` (C4.5) and `tests/golden/js-draw-time.json` (JS draw time, node + Skia, NOT WebKit).
 - `tests/golden/toast/{toast_shown.png,toast_bg.png,toast.json}` (C4.2): real WebKit, crop 780,976 360x100 of a 1920x1080
-  output, background `#2b5d8a`.
+  output, background black `#000000` (measured: headless Sway shows its `output * bg` colour only when `swaybg` is installed, and it is not here).
 - `tests/traces/<scenario>.json` + `manifest.json` (C4.4): 6 scenarios x 20 seeds x 10 s at 60 Hz. Each run holds
   `config0` (the full config sent on `ready`), `inputs[]` (`{f, t, k: fast|config|action|resize, ...}`; apply the inputs
   with `f == n` before stepping frame n+1; `t` is ms since `start_ms`), `transitions[]` (`{t, pet, kind:"state", from, to}`),

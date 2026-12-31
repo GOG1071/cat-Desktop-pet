@@ -180,8 +180,8 @@ fn toast_golden_matches_its_record() {
 /// The contract is frozen at the end of phase 1 (plans/native-linux-renderer/contract.md, `## Freeze`). A lane that edits
 /// `contract.rs` or `contract.md` goes red here and sends the Owner a change request; only the Owner re-pins, in the same
 /// commit as the change. These two pins are the whole freeze: nothing else enforces it.
-const FROZEN_CONTRACT_MD_SHA256: &str = "PIN-contract-md";
-const FROZEN_CONTRACT_RS_SHA256: &str = "PIN-contract-rs";
+const FROZEN_CONTRACT_MD_SHA256: &str = "b7079df5e89672142ebb3362388c64f8fe220d0e2988dc489e3efc2dedbe5f88";
+const FROZEN_CONTRACT_RS_SHA256: &str = "ac35bd0f54e1eba64c40b984636e811a7187e7a36e738c349f7b4f3465b65414";
 
 #[test]
 fn contract_is_frozen() {
