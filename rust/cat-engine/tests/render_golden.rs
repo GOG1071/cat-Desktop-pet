@@ -4,7 +4,7 @@
 //! the run, `GOLDEN_DUMP=<dir>` writes our image next to the golden for every failure.
 
 use cat_engine::render::{draw_item, draw_toast};
-use cat_engine::{DrawOpts, Item, Pose, RippleView, ToastView, YarnView};
+use cat_engine::{DrawOpts, Item, Pose, Rect, RippleView, ToastView, YarnView};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use tiny_skia::Pixmap;
@@ -84,7 +84,11 @@ fn gold(file: &str) -> Pixmap {
 }
 
 fn cat_opts(e: &Value) -> DrawOpts {
+    // the goldens draw the cat at the canvas origin (x = y = 0) and the JS passed no `view`: an unbounded one never clamps
     DrawOpts {
+        x: 0.0,
+        y: 0.0,
+        view: Rect { x0: -1e9, y0: -1e9, x1: 1e9, y1: 1e9 },
         coat: e["coat"].as_str().unwrap().to_string(),
         scale: f(e, "scale"),
         px: f(e, "px"),

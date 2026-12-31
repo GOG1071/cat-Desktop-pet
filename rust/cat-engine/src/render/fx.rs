@@ -79,7 +79,7 @@ fn ink_line(cx: &mut Cx, pts: &[(f64, f64)], wide: &dyn Fn(f64) -> f64) {
     }
 }
 
-fn draw_bubble(cx: &mut Cx, sk: &Skel, pose: &Pose, base: f64) {
+fn draw_bubble(cx: &mut Cx, sk: &Skel, pose: &Pose, base: f64, view: Option<[f64; 4]>) {
     let f = &pose.fx;
     let loud = clamp(f.loud, 0.0, 1.0);
     let e = clamp(f.meow, 0.0, 1.0);
@@ -91,7 +91,12 @@ fn draw_bubble(cx: &mut Cx, sk: &Skel, pose: &Pose, base: f64) {
     let (w, h) = ((len / 2.0 + 10.5) * s, 13.6 * s);
     let hd = project(sk.head);
     let fw = clamp(sk.axes[2].x / VIEW_HEAD * 1.5, -1.0, 1.0);
-    let (x, y) = (hd.x + fw * 24.0, hd.y - 53.5 - 4.0 * loud);
+    let (mut x, mut y) = (hd.x + fw * 24.0, hd.y - 53.5 - 4.0 * loud);
+    if let Some(v) = view {
+        // `rig.js:1580`: the bubble stays inside the view (cat-local px)
+        x = clamp(x, v[0] + w + 5.0, v[2] - w - 5.0);
+        y = clamp(y, v[1] + h + 4.5, v[3]);
+    }
     let oval = |cxx: f64, cyy: f64, rx: f64, ry: f64, a: f64, n: f64, wob: f64| -> (f64, f64) {
         let (c, q) = (a.cos(), a.sin());
         let r = 1.0 + wob * ((2.0 * a + n).sin() * 0.5 + (3.0 * a + n * 1.7).sin() * 0.35 + (5.0 * a + n * 2.3).sin() * 0.18);
@@ -176,7 +181,8 @@ pub enum Layer {
     Front,
 }
 
-pub fn draw_fx(cx: &mut Cx, pose: &Pose, layer: Layer, sk: &Skel) {
+/// `view` is the clamp box of the MEOW bubble in cat-local px (front layer only), as `rig.js:1723` passes it.
+pub fn draw_fx(cx: &mut Cx, pose: &Pose, layer: Layer, sk: &Skel, view: Option<[f64; 4]>) {
     let f = &pose.fx;
     if !(f.zzz > 0.01 || f.hearts > 0.01 || f.stars > 0.01 || f.impact_l > 0.01 || f.impact_r > 0.01 || f.purr > 0.01 || f.meow > 0.01) {
         return;
@@ -281,7 +287,7 @@ pub fn draw_fx(cx: &mut Cx, pose: &Pose, layer: Layer, sk: &Skel) {
         }
     }
     if front && f.meow > 0.01 {
-        draw_bubble(cx, sk, pose, base);
+        draw_bubble(cx, sk, pose, base, view);
     }
     if back_l && f.purr > 0.01 {
         // little vibration arcs either side of the body

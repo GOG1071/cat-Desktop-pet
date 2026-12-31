@@ -21,12 +21,13 @@ pub fn draw_cat(rig: &mut Rig, cx: &mut Cx, pose: &Pose, o: &DrawOpts) {
     let mut sk = solve(pose, coat);
     rig.build(&mut sk, pose, false, coat);
     cx.save();
+    cx.translate(o.x, o.y);
     cx.scale(o.scale, o.scale);
     if o.shadow {
         rig.draw_shadow(cx, pose, hi);
     }
     if o.fx {
-        draw_fx(cx, pose, Layer::Back, &sk);
+        draw_fx(cx, pose, Layer::Back, &sk, None);
     }
     if hi {
         rig.build(&mut sk, pose, true, coat);
@@ -59,7 +60,9 @@ pub fn draw_cat(rig: &mut Rig, cx: &mut Cx, pose: &Pose, o: &DrawOpts) {
         rig.draw_collar(cx, &sk, coat);
     }
     if o.fx {
-        draw_fx(cx, pose, Layer::Front, &sk);
+        let v = &o.view;
+        let local = [(v.x0 - o.x) / o.scale, (v.y0 - o.y) / o.scale, (v.x1 - o.x) / o.scale, (v.y1 - o.y) / o.scale];
+        draw_fx(cx, pose, Layer::Front, &sk, Some(local));
     }
     if o.bones {
         draw_bones(cx, &sk, o.scale);

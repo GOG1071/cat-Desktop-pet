@@ -36,7 +36,7 @@ fn base(origin: (f64, f64), dpr: f64) -> Aff {
 }
 
 /// Draws one item into `pm`. `origin` is the pixmap's top-left in surface CSS px, `dpr` the device pixels per CSS px.
-/// A cat is drawn with its ground point at the surface origin (see `DrawOpts`); yarn and ripples carry their own position.
+/// A cat is translated to `DrawOpts.x/y`, its ground point; yarn and ripples carry their own position.
 pub fn draw_item(pm: &mut tiny_skia::PixmapMut, item: &Item, origin: (f64, f64), dpr: f64) {
     let mut cx = Cx::new(pm, base(origin, dpr));
     match item {
