@@ -21,11 +21,103 @@
   <sub><em>100% code-rendered from the real 3D engine — <a href="docs/CatCursorPet_Review.mp4">Watch 1280×720 HD MP4 with real cat SFX</a></em></sub>
 </p>
 
-| 12 Procedural 3D Cats | Quick Control Panel |
+| The original 12 cats | Quick Control Panel |
 | :---: | :---: |
 | <img src="docs/preview.png" alt="12 Procedural 3D Cats" width="560" /> | <img src="docs/panel.png" alt="Quick Control Panel" width="230" /> |
 
 **Cat Cursor Pet** is an ultra-lightweight **Rust Native** (~1.4 MB) procedural 3D desktop companion for **Windows 10/11** and **macOS Apple Silicon (M1–M4)**. A lively 3D cat follows your cursor seamlessly across multiple monitors, stretches out to carry files & folders with you on top of OS drag previews, plays with a 3D physics yarn ball without clicking through to windows underneath, and stays completely out of your way while you work.
+
+---
+
+## 🐈 Many cats, one app
+
+<p align="center">
+  <img src="docs/multi-cats.gif" alt="8 cats roaming one 4K screen, with live resource use" width="760" />
+</p>
+
+Eight cats roaming one 4K screen. All cats share one overlay, so each extra cat costs little. The numbers in the corner were sampled every second during a 30-second recording and cover the whole app (main process, overlay helper and its web view):
+
+| CPU | RAM | GPU | VRAM |
+| :---: | :---: | :---: | :---: |
+| ~85% of one core | ~830 MB | ~4% | ~595 MB |
+
+<details>
+<summary>Test machine and conditions</summary>
+
+| | |
+| :--- | :--- |
+| **CPU** | Intel Core i5-14600KF (14 cores, 20 threads) |
+| **GPU** | NVIDIA GeForce RTX 4070 SUPER 12 GB, driver 620.85 |
+| **RAM** | 64 GB |
+| **OS** | Omarchy (Arch Linux), kernel 7.3, Hyprland 0.57 on Wayland |
+| **Libraries** | WebKitGTK 6.0 2.54, GTK 4.24 |
+| **App** | Cat Cursor Pet 2.1.1, Linux build with the GTK4 overlay |
+| **Screen** | the cats ran on a 3840×2160 160 Hz monitor; a second 5120×2160 120 Hz monitor was connected but had no cats |
+| **Settings** | 8 cats, all on Roam, size 160%, frame rate capped at 60 fps, renderer OpenGL, sound off |
+| **During the test** | the cats roamed and met each other on their own, with no mouse input; a screen recorder (gpu-screen-recorder) was running, and its own use is not in the numbers |
+| **How it was measured** | CPU from `/proc` for every process of the app, RAM as PSS (shared memory counted once), GPU and VRAM per process from `nvidia-smi pmon` |
+
+CPU is a share of one core: 85% is about 4% of this 20-thread CPU. RAM was measured after the app had run for about 10 minutes. Results on other machines, desktops and screen sizes will differ; the overlay redraws the whole screen, so a smaller screen costs less.
+
+</details>
+
+Lower the frame rate in the panel (30 fps) to roughly halve the CPU use.
+
+## 🤝 Cats meet each other
+
+<p align="center">
+  <img src="docs/cat-greeting.gif" alt="Two cats greet each other with a meow and a nuzzle, while a third lies down next to a sleeping cat" width="600" />
+</p>
+
+Cats on **Roam** notice each other. Now and then one walks over to another and they:
+
+- **Greet**: nose to nose, a meow, then a nuzzle with hearts (or a quick groom).
+- **Play-fight**: face off and swat in turns.
+- **Chase**: one runs, the other gives chase.
+- **Pounce**: one crouches, wiggles and leaps at the other.
+- **Steal the yarn**: one swats away the ball another cat is going for.
+- **Nap together**: a sleepy cat lies down next to one that is already asleep.
+
+They also walk around each other instead of through each other, and the yarn balls bump into each other. In the clip above, the galaxy cat and the calico greet, and the Siamese curls up beside the sleeping kitsune.
+
+## 🧘 More ways to sit and stretch
+
+<p align="center">
+  <img src="docs/new-poses.png" alt="The five ways to sit and the four stretches, each from several angles" width="760" />
+</p>
+
+Each time a cat sits down it picks one of five ways to sit:
+
+- **Classic**: the original sit.
+- **Tall and alert**: chest up, ears forward, looking one way, then the other.
+- **Loaf**: legs tucked out of sight, tail wrapped round, a slow blink.
+- **Lazy hip-sit**: slumped on one hip, a hind leg out in front.
+- **Curious head tilt**: tilts its head one way, then the other.
+
+A held stretch (the wake-up stretch on Roam, or `Ctrl + 4`) is now one of four: the front stretch, a tall tail-up **back arch**, a **hind-leg stretch** that pushes each back leg out in turn, or a **yawn**.
+
+Resting cats can face either side of the screen, with the pose mirrored so the face still shows. They keep facing the same way while they sit, groom or nuzzle, and stand up first when they want to turn.
+
+## 🆕 10 new cats
+
+<p align="center">
+  <img src="docs/new-cats.png" alt="The 10 new cats: Siamese, Maine Coon, Russian Blue, Tortoiseshell, Sakura Fold, Aurora Galaxy, Golden Kitsune, Ginger Tuxedo, Silver Tabby, Chocolate" width="760" />
+</p>
+
+| Cat | Look |
+| :--- | :--- |
+| **Siamese** | cream with a dark face, ears and tail tip, blue eyes |
+| **Maine Coon** | big brown tabby with a chest ruff and a fluffy tail |
+| **Russian Blue** | blue grey with green eyes |
+| **Tortoiseshell** | dark brown with orange and gold patches |
+| **Sakura Fold** | lilac white with folded ears and a fluffy tail |
+| **Aurora Galaxy** | dark teal with a green and purple nebula |
+| **Golden Kitsune** | gold twin-tailed fox cat |
+| **Ginger Tuxedo** | orange with a white bib and paws |
+| **Silver Tabby** | light grey with dark stripes |
+| **Chocolate** | chubby solid brown with round ears |
+
+Pick them in the panel under **3D breeds** and **Classic coats**, or cycle with `Ctrl + 6`.
 
 ---
 
@@ -51,9 +143,10 @@ Download the latest pre-built binaries directly from **[Releases](https://github
 ## ✨ Features
 
 - **Ultra-Light Rust Native Host (~1.4 MB, ~20 MB RAM)**: Embeds the full 3D engine, MP3 sound effects, 12 tray icons, and native Win32 / CoreGraphics input hooks into a single lightweight binary — **zero cursor stutter** even on 1000Hz gaming mice.
-- **12 Procedural 3D Cats** with depth-tested 3D neck-wrapped collars & gravity-anchored bells that stay locked across every turn and curled sleep pose:
+- **22 Procedural 3D Cats** with depth-tested 3D neck-wrapped collars & gravity-anchored bells that stay locked across every turn and curled sleep pose:
   - **6 Custom 3D-Morphed Breeds**: *Twin-Tail Kitsune* (tall fox ears + independent twin fluffy tails), *Scottish Fold Mochi* (drooping folded ears + back sakura blossom), *Bobtail Calico* (Japanese pom-pom bobtail), *Fluffy Ragdoll* (3D chest ruff + sapphire eyes), *Chubby Shorthair* (round plush cheeks & thick tail), and *Starlight Galaxy* (long spirit ears + crescent moon & nebula).
   - **6 Classic Coats**: *Black, Orange Tabby, Snow White, Smoke Grey, Cream, and Tuxedo*.
+  - **10 new cats**: *Siamese, Maine Coon, Russian Blue, Tortoiseshell, Sakura Fold, Aurora Galaxy, Golden Kitsune, Ginger Tuxedo, Silver Tabby and Chocolate* (see [10 new cats](#-10-new-cats)).
 - **Interactive File / Folder Dragging**: Hold left-click to drag any file, folder, or window — the cat stretches its front paws right onto it while automatically elevating above OS drag previews (`SysDragImage` on Windows / `CGScreenSaverWindowLevel` on macOS).
 - **Non-Pass-Through 3D Yarn Ball**: Left-click & drag the yarn ball directly without accidentally clicking apps underneath (clicks on the yarn hitbox are swallowed natively at the OS hook level); right-click the yarn to kick it playfully.
 - **Seamless Multi-Monitor & Anti-Flicker**: Walks freely across multi-monitor setups (and macOS Spaces / fullscreen apps), passes all scrolls & scrollbar drags cleanly, and locks `sRGB` to prevent Windows 11 HDR/MPO brightness flicker.
@@ -65,7 +158,7 @@ Download the latest pre-built binaries directly from **[Releases](https://github
 
 | Hotkey | Action | Hotkey | Action |
 | :---: | :--- | :---: | :--- |
-| **`Ctrl + 1`** | **Meow!** (with comic bubble) | **`Ctrl + 6`** | Cycle through all 12 cats |
+| **`Ctrl + 1`** | **Meow!** (with comic bubble) | **`Ctrl + 6`** | Cycle through all 22 cats |
 | **`Ctrl + 2`** | Purr & spin with floating hearts | **`Ctrl + 7`** | Switch mode (*Follow / Free Roam / Sleep*) |
 | **`Ctrl + 3`** | Dizzy spin-fall | **`Ctrl + 8`** | Toggle forehead **Loading** spinner |
 | **`Ctrl + 4`** | Long stretch | **`Ctrl + 9`** | Hide / Show cat |
@@ -95,20 +188,21 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libgtk-layer-shell-dev libwe
 # Ubuntu 24.04 has no libgtk4-layer-shell-dev: drop it there and run packaging/linux/build-deb.sh, which builds it and makes a .deb
 
 cd rust && cargo build --release      # builds CatCursorPet and CatCursorPetOverlay
-./target/release/CatCursorPet          # --show-panel opens the control panel on start
+./target/release/CatCursorPet          # --show-panel opens the control panel (also when already running)
 ```
 
-- **Overlay process (Wayland)**: the cat is drawn by `CatCursorPetOverlay`, a GTK4 + WebKit 6 process the app starts from its own folder (keep both binaries together). GTK3's web view copies every full-screen frame from the GPU back to the CPU; GTK4 hands frames to the compositor directly, which measured about half the CPU at 60 fps. Without the helper (or on X11) the app falls back to its GTK3 overlay. **Frame rate** and **Renderer** (GTK default / OpenGL / Vulkan, applied on restart) are in the control panel; on NVIDIA, OpenGL measured far cheaper than Vulkan.
+- **Overlay process (Wayland)**: the cat is drawn by `CatCursorPetOverlay`, a GTK4 + WebKit 6 process the app starts from its own folder (keep both binaries together). GTK3's web view copies every full-screen frame from the GPU back to the CPU; GTK4 hands frames to the compositor directly, which measured about half the CPU at 60 fps. Without the helper (or on X11) the app falls back to its GTK3 overlay. **Frame rate** and **Renderer** (Default / OpenGL / Vulkan / Software / GTK3, applied at once) are in the control panel; on NVIDIA, OpenGL measured far cheaper than Vulkan.
 
-- **Wayland**: the cat and the control panel are `wlr-layer-shell` overlay surfaces (namespaces `cat-cursor-pet` and `cat-cursor-pet-panel`). Wayland gives apps no global cursor, so cursor following uses the **Hyprland** IPC socket, or on **KDE Plasma** a small KWin script the app loads (it reports the cursor over D-Bus and is removed on quit); on other Wayland compositors (GNOME, …) the cat roams on its own. In "All monitors" mode the cat hops to whichever monitor the cursor is on.
+- **Wayland**: the cat is a `wlr-layer-shell` overlay surface (namespace `cat-cursor-pet`); the control panel is a normal floating window you can drag by its header. Wayland gives apps no global cursor, so cursor following uses the **Hyprland** IPC socket, or on **KDE Plasma** a small KWin script the app loads (it reports the cursor over D-Bus and is removed on quit); on other Wayland compositors (GNOME, …) the cat roams on its own. In "All monitors" mode the cat hops to whichever monitor the cursor is on.
 - **X11**: one always-on-top window spans every monitor; cursor and mouse buttons come from `XQueryPointer`, so drag-stretch works too.
 - **Yarn ball**: the overlay only takes clicks on the yarn, so you can grab it (left) or kick it (right) directly. Clicks everywhere else go to the apps underneath.
-- **Hotkeys**: Wayland has no global key grabs, so bind `CatCursorPet --action N` in your compositor (`1`–`9` = the `Ctrl + 1..9` actions, `0` = quit):
+- **Hotkeys**: Wayland has no global key grabs, so bind `CatCursorPet --action N` in your compositor (`1`–`9` = the `Ctrl + 1..9` actions, `0` = quit). `CatCursorPet --show-panel` opens the control panel, closes it if it has focus, and starts the app if it is not running:
 
   ```ini
   # hyprland.conf
   bind = SUPER ALT, 1, exec, CatCursorPet --action 1
   bind = SUPER ALT, 5, exec, CatCursorPet --action 5
+  bind = SUPER ALT, C, exec, CatCursorPet --show-panel
   ```
 - The tray icon (StatusNotifierItem) opens a menu with **Open panel**; settings and `vrm/` live in `~/.local/share/CatCursorPet/`, and *Launch at startup* writes `~/.config/autostart/cat-cursor-pet.desktop`.
 - **Clicks & scroll on Wayland**: no compositor exposes global mouse buttons, so the app reads mice from `/dev/input` (mice only, never keyboards). Give the logged-in user access to mouse devices once:
