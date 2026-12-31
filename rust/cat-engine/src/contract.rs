@@ -33,9 +33,13 @@ pub struct Pose {
     pub head: Head,
     pub ear_l: Ear,
     pub ear_r: Ear,
+    #[serde(rename = "legFL")]
     pub leg_fl: Leg,
+    #[serde(rename = "legFR")]
     pub leg_fr: Leg,
+    #[serde(rename = "legBL")]
     pub leg_bl: Leg,
+    #[serde(rename = "legBR")]
     pub leg_br: Leg,
     pub tail: Tail,
     pub eyes: Eyes,

@@ -98,7 +98,7 @@ fn golden_images_match_the_manifest_both_ways() {
     // the plan's matrix: 22 coats x 12 poses x 3 px x outline/shadow off+on, plus yarn, ripple and whole-frame images
     let kinds = |k: &str| m["entries"].as_array().unwrap().iter().filter(|e| e["kind"] == k).count();
     assert!(kinds("cat") >= 22 * 12 * 3 * 2, "cat goldens: {}", kinds("cat"));
-    assert_eq!(kinds("yarn"), 2 * 4 * 2 * 2 * 2);
+    assert_eq!(kinds("yarn"), 4 * 2 * 2 * 2, "4 spins x tail/no tail x px 1,2 x outline+shadow off/on");
     assert_eq!(kinds("ripple"), 6);
     assert_eq!(kinds("frame"), 2);
 }
