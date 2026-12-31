@@ -1,0 +1,18 @@
+{
+  "schema": "t1k-review-pack/1",
+  "slug": "native-linux-renderer",
+  "title": "Native Linux renderer for the cat overlay",
+  "kind": "feature",
+  "level": "normal",
+  "status": "approved",
+  "approver": "ai",
+  "created": "2026-12-31",
+  "approval": {
+    "by": "ai",
+    "date": "2026-12-31",
+    "evidence": "ai: re-checked the 3 changed lines against rust/src/main.rs at ef8b64f and plans/native-linux-renderer phase-7 and contract C4.6",
+    "hash": "a754bfea6eac8699fc80c34000df012e4ba0050f7f717eb9c9274f2416f7909b",
+    "images": {},
+    "level": "normal"
+  }
+}
