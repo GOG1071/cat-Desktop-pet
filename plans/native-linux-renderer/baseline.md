@@ -72,13 +72,91 @@ whole process tree of the app, grouped by executable). Numbers are percent of ON
 | xdg-dbus-proxy | 0.00 | 0.00 / 0.00 / 0.00 |
 | TOTAL | 72.36 | 61.23 / 78.21 / 77.65 |
 
-## (c) the user's own running app (read-only sample)
+## (c) the user's own running app (read-only sample, /proc only, no restart, no config change)
 
-No sample was possible: no `CatCursorPet` process of this user was running at any point of phase 1 (`pgrep -x CatCursorPet` empty, checked
-again immediately before this commit). The user's session was not touched to create one: no start, no restart, no config change.
-The installed package is `cat-cursor-pet 2.1.1-1` (`/usr/bin/CatCursorPet`); the numbers above are from the source build at `bc8260a`, not the package.
+Sampled late in phase 1, after the app was running: the installed package `cat-cursor-pet 2.1.1-1`, binary `/usr/bin/CatCursorPet --show-panel`, pid 3374823, up about 54 minutes. 60 s x 3 runs, no warm-up. The earlier phase-1 check found no app running, so this is the only live sample.
 
-To take it later, with the app running as normal: `tools/sway-headless/cpu.sh live` (reads `/proc` only, records the binary path, `settings.json`
-and `hyprctl monitors`). For comparison, the configuration it would sample (read from `~/.local/share/CatCursorPet/settings.json`, read-only):
-8 cats (siamese + 7 roam), size 85%, `maxFps` 60, renderer `gl`, follow mode, sound off; monitors DP-1 5120x2160@120 scale 1, DP-2 3840x2160@160 scale 1.
-That is scenario (a) at a smaller size and with a different monitor set, so (a) is an upper-bound proxy, not a measurement of it.
+Settings and monitors as recorded by `cpu.sh live` (8 cats at 85%, follow mode for the main cat, others roam, maxFps 60, renderer gl, sound off; DP-1 5120x2160@120 and DP-2 3840x2160@160, scale 1; the app drew on monitorIndex 2):
+
+settings.json (read only):
+```json
+{
+  "coat": "siamese",
+  "scale": 0.85,
+  "sound": false,
+  "soundVolume": 0.75,
+  "yarnEnabled": true,
+  "mode": "follow",
+  "reactClicks": true,
+  "reactScroll": true,
+  "reactShake": true,
+  "clickRipples": false,
+  "showOutline": true,
+  "showShadow": true,
+  "showBones": false,
+  "maxFps": 60,
+  "renderer": "gl",
+  "lastMonitor": [],
+  "extraCats": [
+    {
+      "coat": "kitsune",
+      "mode": "roam",
+      "scale": 0.85
+    },
+    {
+      "coat": "mochi",
+      "mode": "roam",
+      "scale": 0.85
+    },
+    {
+      "coat": "calico",
+      "mode": "roam",
+      "scale": 0.85
+    },
+    {
+      "coat": "ragdoll",
+      "mode": "roam",
+      "scale": 0.85
+    },
+    {
+      "coat": "galaxy",
+      "mode": "roam",
+      "scale": 0.85
+    },
+    {
+      "coat": "black",
+      "mode": "roam",
+      "scale": 0.85
+    },
+    {
+      "coat": "orange",
+      "mode": "roam",
+      "scale": 0.85
+    }
+  ],
+  "visible": true,
+  "cursorOffset": 22.0,
+  "monitorIndex": 2,
+  "hotkeysEnabled": false,
+  "hotkeyModifier": "ctrl",
+  "petKind": "cat",
+  "vrmModel": ""
+}```
+hyprctl monitors (name, size, scale):
+```
+DP-1 5120x2160@120 scale 1
+DP-2 3840x2160@160 scale 1
+```
+
+| process (summed over its instances) | mean % of one core | runs |
+|---|---|---|
+| CatCursorPet | 0.44 | 0.43 / 0.40 / 0.48 |
+| CatCursorPetOverlay | 5.00 | 4.87 / 4.98 / 5.15 |
+| WebKitNetworkProcess | 0.00 | 0.00 / 0.00 / 0.00 |
+| WebKitWebProcess | 75.27 | 74.64 / 75.37 / 75.80 |
+| bwrap | 0.00 | 0.00 / 0.00 / 0.00 |
+| pactl | 0.01 | 0.00 / 0.00 / 0.02 |
+| xdg-dbus-proxy | 0.00 | 0.00 / 0.00 / 0.00 |
+| TOTAL | 80.71 | 79.94 / 80.75 / 81.45 |
+
+Note: (c) is the 2.1.1 package at size 85% and (a) is the source build at size 160%, so they are not the same configuration; they land on nearly the same WebKitWebProcess cost (75.3 vs 74.8 % of one core).
