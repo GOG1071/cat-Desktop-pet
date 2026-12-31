@@ -216,7 +216,7 @@ fn render(env: &mut Env<'_>, e: &mut Engine, id: jint, surface: &JObject<'_>, le
     let win = unsafe { NativeWindow::from_surface(env.get_raw().cast(), surface.as_raw().cast()) }
         .ok_or("ANativeWindow_fromSurface returned null (is the Surface valid?)")?;
     let key = win.ptr().as_ptr() as usize;
-    Ok(e.render(id, left, top, key, |item, scratch, density, k| crate::surface::present(&win, scratch, item, left, top, density, k))?)
+    Ok(e.render(id, left, top, key, Box::new(win.clone()), |item, scratch, density, k| crate::surface::present(&win, scratch, item, left, top, density, k))?)
 }
 
 #[cfg(not(target_os = "android"))]

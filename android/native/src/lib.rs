@@ -23,6 +23,8 @@ struct Drawn {
     left: i32,
     top: i32,
     surface: usize,
+    /// Keeps the window's native object alive, so a new Surface can never reuse `surface` (the address) and look drawn.
+    _hold: Box<dyn std::any::Any>,
 }
 
 pub struct Engine {
@@ -175,6 +177,7 @@ impl Engine {
         left: i32,
         top: i32,
         surface: usize,
+        hold: Box<dyn std::any::Any>,
         present: impl FnOnce(&Item, &mut surface::Scratch, f64, f64) -> Result<(), String>,
     ) -> Result<bool, String> {
         let rec = self.recs.iter().find(|r| r.id == id).ok_or_else(|| format!("no window {id} in the last step"))?;
@@ -183,7 +186,7 @@ impl Engine {
         }
         let k = self.density.min(self.scale_cap);
         present(&rec.item, &mut self.scratch, self.density, k)?;
-        self.drawn.insert(id, Drawn { item: rec.item.clone(), left, top, surface });
+        self.drawn.insert(id, Drawn { item: rec.item.clone(), left, top, surface, _hold: hold });
         Ok(true)
     }
 
@@ -216,10 +219,10 @@ mod tests {
             e.step(33.0, now).expect("step");
         }
         assert_eq!(e.recs().len(), 2, "one cat window and one yarn window");
-        let drew = |e: &mut Engine| e.render(0, 10, 20, 1, |_, s, _, _| s.draw(8, 8, &Item::Ripple(cat_engine::RippleView { x: 0.0, y: 0.0, s: 1.0, t: 0.0 }), (0.0, 0.0), 1.0).map(|_| ())).unwrap();
+        let drew = |e: &mut Engine| e.render(0, 10, 20, 1, Box::new(()), |_, s, _, _| s.draw(8, 8, &Item::Ripple(cat_engine::RippleView { x: 0.0, y: 0.0, s: 1.0, t: 0.0 }), (0.0, 0.0), 1.0).map(|_| ())).unwrap();
         assert!(drew(&mut e), "first render draws");
         assert!(!drew(&mut e), "same item, place and surface: nothing changed");
-        assert!(e.render(0, 11, 20, 1, |_, _, _, _| Ok(())).unwrap(), "moved window draws again");
-        assert!(e.render(7, 0, 0, 1, |_, _, _, _| Ok(())).is_err(), "unknown window is an error");
+        assert!(e.render(0, 11, 20, 1, Box::new(()), |_, _, _, _| Ok(())).unwrap(), "moved window draws again");
+        assert!(e.render(7, 0, 0, 1, Box::new(()), |_, _, _, _| Ok(())).is_err(), "unknown window is an error");
     }
 }

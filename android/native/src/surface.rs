@@ -67,7 +67,8 @@ pub fn present(
     }
     let (w, h, stride) = (guard.width(), guard.height(), guard.stride());
     let origin = (left_px as f64 / density, top_px as f64 / density);
-    let pm = scratch.draw(w as u32, h as u32, item, origin, density * k)?;
+    // Buffer px per CSS px is k = min(density, renderScaleCap): Kotlin sizes the buffer window x min(1, cap / density).
+    let pm = scratch.draw(w as u32, h as u32, item, origin, k)?;
     let bytes = guard.bytes().ok_or("window buffer has no known pixel size")?;
     blit(bytes, stride, pm)
 }
