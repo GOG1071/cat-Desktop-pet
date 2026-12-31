@@ -6,3 +6,8 @@ pub mod clips;
 pub mod rng;
 pub mod controller;
 pub mod shake;
+pub mod app;
+pub mod social;
+pub mod sound;
+pub mod types;
+pub mod yarn;
