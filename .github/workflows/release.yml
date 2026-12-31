@@ -1,0 +1,131 @@
+name: Build & release (Windows, macOS, Linux)
+
+# Push a tag like v2.2.0 to build every platform and publish one release with all downloads.
+# Run it by hand (workflow_dispatch) to build only, without a release.
+# Pushes to branches never publish.
+on:
+  workflow_dispatch:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows 10/11 (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-pc-windows-msvc }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust }
+      - name: Build
+        working-directory: rust
+        # Static C runtime: the .exe runs on a fresh Windows without the Visual C++ Redistributable.
+        env: { RUSTFLAGS: '-C target-feature=+crt-static' }
+        run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Package CatCursorPet-Windows-x64.zip
+        shell: pwsh
+        run: |
+          $stage = "dist_win\CatCursorPet"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          Copy-Item "rust\target\x86_64-pc-windows-msvc\release\CatCursorPet.exe" "$stage\" -Force
+          $wv2 = Get-ChildItem "rust\target\x86_64-pc-windows-msvc\release\build" -Recurse -Filter "WebView2Loader.dll" | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1
+          if ($wv2) { Copy-Item $wv2.FullName "$stage\" -Force }
+          Compress-Archive -Path $stage -DestinationPath "dist_win\CatCursorPet-Windows-x64.zip" -CompressionLevel Optimal
+      - name: Check it needs no Visual C++ runtime
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
+          $deps = & $dumpbin.FullName /dependents "rust\target\x86_64-pc-windows-msvc\release\CatCursorPet.exe"
+          $deps
+          if ($deps -match 'VCRUNTIME|MSVCP') { throw "CatCursorPet.exe still depends on the Visual C++ runtime" }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist_win/CatCursorPet-Windows-x64.zip }
+
+  macos:
+    name: macOS Apple Silicon
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-apple-darwin }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust }
+      - name: Build & package CatCursorPet-macOS-M4.dmg
+        run: |
+          chmod +x rust/macos/package_macos_m4.sh
+          ./rust/macos/package_macos_m4.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: dist_macos/CatCursorPet-macOS-M4.dmg }
+
+  deb:
+    name: Ubuntu 24.04 .deb
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build .deb
+        run: packaging/linux/build-deb.sh dist
+      - name: Check it installs
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          ldd /usr/bin/CatCursorPet /usr/bin/CatCursorPetOverlay | tee ldd.txt
+          ! grep -q "not found" ldd.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: deb, path: dist/*.deb }
+
+  arch:
+    name: Arch Linux package
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    steps:
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed git rust webkit2gtk-4.1 gtk3 gtk-layer-shell webkitgtk-6.0 gtk4 \
+            gtk4-layer-shell libayatana-appindicator gst-plugins-good libpulse libx11
+          useradd -m builder
+      - uses: actions/checkout@v4
+      - name: Build package
+        run: |
+          chown -R builder "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE/packaging/linux' && makepkg -f --noconfirm"
+      - name: Check it installs
+        run: |
+          pacman -U --noconfirm packaging/linux/*.pkg.tar.zst
+          ldd /usr/bin/CatCursorPet /usr/bin/CatCursorPetOverlay | tee ldd.txt
+          ! grep -q "not found" ldd.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: arch, path: packaging/linux/*.pkg.tar.zst }
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ windows, macos, deb, arch ]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --latest --title "Cat Cursor Pet ${TAG}" --notes "$(cat <<'NOTES'
+          | Platform | Download | Install |
+          | --- | --- | --- |
+          | Windows 10 / 11 (x64) | `CatCursorPet-Windows-x64.zip` | Extract, then double-click `CatCursorPet.exe` |
+          | macOS Apple Silicon | `CatCursorPet-macOS-M4.dmg` | Drag `CatCursorPet.app` into Applications; on first run right-click and choose Open, then allow Accessibility once |
+          | Ubuntu 24.04 / Debian-based | `cat-cursor-pet_*_amd64.deb` | `sudo apt install ./cat-cursor-pet_*_amd64.deb` |
+          | Arch / Omarchy | `cat-cursor-pet-*.pkg.tar.zst` | `sudo pacman -U cat-cursor-pet-*.pkg.tar.zst` |
+
+          On Linux, open **Cat Cursor Pet** from your app launcher. Cursor following works on Hyprland, KDE Plasma (Wayland) and X11; on other Wayland desktops such as GNOME the cat roams on its own. Log out and back in once so the cat can react to clicks and scrolling.
+          NOTES
+          )"
