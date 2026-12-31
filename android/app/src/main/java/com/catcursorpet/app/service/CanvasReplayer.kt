@@ -25,7 +25,7 @@ class CanvasUnavailable(message: String, cause: Throwable) : Exception(message, 
  * All calls come from the render thread.
  *
  * Gaps against the tiny-skia / vello canvases (everything else is the same calls with the same numbers):
- *  - Gradients are two-point radials. API 29+ has them (`RadialGradient` with start and end circles); on API 26-28 the
+ *  - Gradients are two-point radials. API 31+ has them (`RadialGradient` with start and end circles); below API 31 the
  *    start circle is dropped: one circle at the end centre and radius, so the off-centre fur highlight sits a little off.
  *  - Anti-aliasing and gradient dithering are Skia's (HWUI), not tiny-skia's: edges can differ by a fraction of a pixel.
  *  - Clips are anti-aliased paths through HWUI's clip stack, as the other two canvases do.
@@ -152,8 +152,10 @@ class CanvasReplayer(private val engine: Long) {
             colors[k] = argb(d, i + 1)
             i += 5
         }
-        val shader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            RadialGradient(x0, y0, r0, x1, y1, r1, colors, positions, Shader.TileMode.CLAMP)
+        val shader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // the two-point constructor takes packed color longs
+            val packed = LongArray(count) { android.graphics.Color.pack(colors[it]) }
+            RadialGradient(x0, y0, r0, x1, y1, r1, packed, positions, Shader.TileMode.CLAMP)
         } else {
             RadialGradient(x1, y1, r1, colors, positions, Shader.TileMode.CLAMP)
         }

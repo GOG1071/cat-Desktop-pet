@@ -17,9 +17,10 @@ import kotlin.math.roundToInt
  * @param renderScaleCap the full-quality cap (tuning.json `renderScaleCap`); the lower steps are [SCALE_STEPS] of it,
  * never under [MIN_SCALE_CAP] (or the cap itself when that is smaller).
  */
-class FrameGovernor(private val budgetMs: Double, renderScaleCap: Double = 1.0) {
-    /** The render-scale caps, best first. */
-    private val scales = doubleArrayOf(renderScaleCap) + SCALE_STEPS.map { renderScaleCap * it }.filter { it >= MIN_SCALE_CAP - 1e-9 }
+class FrameGovernor(private val budgetMs: Double, renderScaleCap: Double = 1.0, scaleSteps: Boolean = true) {
+    /** The render-scale caps, best first. No lower steps when the cost does not follow the pixel count (hardware canvas). */
+    private val scales = doubleArrayOf(renderScaleCap) +
+        if (scaleSteps) SCALE_STEPS.map { renderScaleCap * it }.filter { it >= MIN_SCALE_CAP - 1e-9 } else emptyList()
     private var scaleLevel = 0
     val scaleCap get() = scales[scaleLevel]
 

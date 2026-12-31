@@ -4,7 +4,7 @@
   "playIdleMs": 8000,
   "longPressMs": 500,
   "batterySaverFps": 15,
-  "frameBudgetMs": 10,
+  "frameBudgetMs": 16,
   "renderScaleCap": 1.5,
   "renderer": "auto",
   "maxExtraCats": 0

@@ -153,7 +153,7 @@ class PetService : Service() {
             this, handler, tuning, d,
             touch = ::onTouch, onDoubleTap = ::startPlay, onPlayTouch = ::resetPlayIdle, onPlayStopped = ::playStopped,
         )
-        governor = FrameGovernor(tuning.frameBudgetMs.toDouble(), tuning.renderScaleCap.toDouble())
+        governor = FrameGovernor(tuning.frameBudgetMs.toDouble(), tuning.renderScaleCap.toDouble(), scaleSteps = canvas == null)
         loop = FrameLoop(governor!!, onStep = ::applyRenderScale, onFrame = ::onFrame)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
