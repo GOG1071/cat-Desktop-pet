@@ -82,7 +82,11 @@ impl Host {
 
     /// Steps the world for one frame (the clock, audio and the yarn message): shared by both draw paths.
     fn step_world(&mut self, now: Instant) -> (cat_engine::StepOut, f64) {
-        let dt = if self.frozen_ms.is_some() { 0.0 } else { self.last_step.map_or(0.0, |t| now.duration_since(t).as_secs_f64()) };
+        if let Some(entry) = self.replay.take() {
+            super::replay::run(&mut *self.engine, &entry);
+        }
+        // frozen: World::step returns an EMPTY frame for dt <= 0, so a frozen clock steps by a nanosecond instead (a still frame, not a blank one)
+        let dt = if self.frozen_ms.is_some() { 1e-9 } else { self.last_step.map_or(0.0, |t| now.duration_since(t).as_secs_f64()) };
         self.last_step = Some(now);
         let now_ms = self.now_ms();
         let out = self.engine.step(dt, now_ms);

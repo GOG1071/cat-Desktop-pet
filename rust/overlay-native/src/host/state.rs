@@ -52,6 +52,8 @@ pub struct Host {
     pub start: Instant,
     /// `CATPET_TEST_CLOCK`: the engine clock stands still at this many ms.
     pub frozen_ms: Option<f64>,
+    /// `CATPET_TEST_REPLAY`: a frame-golden entry to replay into the engine before the first frame (test only).
+    pub replay: Option<serde_json::Value>,
 
     pub surf: Option<Surf>,
     pub visible: bool,

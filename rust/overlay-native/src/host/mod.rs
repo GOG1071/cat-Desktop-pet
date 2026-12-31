@@ -3,6 +3,7 @@
 mod draw;
 mod gpu;
 mod handlers;
+mod replay;
 mod state;
 
 use crate::audio::Audio;
@@ -100,6 +101,7 @@ pub fn run() -> i32 {
         fmt: PixFmt::Argb8888,
         start: Instant::now(),
         frozen_ms,
+        replay: replay::from_env(),
         surf: None,
         visible: true,
         want_output: None,
