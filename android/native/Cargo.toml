@@ -2,7 +2,7 @@
 name = "cat-engine-android"
 version = "0.1.0"
 edition = "2021"
-description = "Cat Cursor Pet engine for Android: JNI bridge over cat-engine (phase 1: skeleton + phone bench)"
+description = "Cat Cursor Pet engine for Android: JNI bridge over cat-engine (phase 2: contract stubs; phase 3 implements)"
 publish = false
 
 # Its own workspace: NOT a member of rust/Cargo.toml (contract A1), so desktop builds are untouched.
@@ -14,6 +14,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 cat-engine = { path = "../../rust/cat-engine" }
+jni = "0.22"
 
 [dev-dependencies]
 tiny-skia = "0.12"
