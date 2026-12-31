@@ -77,6 +77,43 @@ pub fn yarn_strips(balls: &[(i32, i32, i32)]) -> Vec<(i32, i32, i32, i32)> {
     out
 }
 
+/// The overlay's top-left in desktop px from a `b:left,top,width,height` message (sent by the main app on every move).
+pub fn bounds_origin(msg: &str) -> Option<(i32, i32)> {
+    let v: Vec<i32> = msg.strip_prefix("b:")?.split(',').filter_map(|t| t.trim().parse().ok()).collect();
+    match v[..] {
+        [left, top, _, _] => Some((left, top)),
+        _ => None,
+    }
+}
+
+/// `wl_pointer` button code to the engine's button number (0 left, 1 right, 2 middle), as `btn()` of the web shim in `rust/src/assets.rs`.
+pub fn pointer_button(code: u32) -> Option<u8> {
+    match code {
+        0x110 => Some(0),
+        0x111 => Some(1),
+        0x112 => Some(2),
+        _ => None,
+    }
+}
+
+/// The fast messages the web page's input shim sent for a real pointer event on the yarn: `d:btn,x,y,2` (flag 2 = a direct
+/// hit on a ball), `u:btn,x,y` and `m:x,y` (only while a button is held), with `x, y` in desktop px (surface px plus `origin`).
+pub fn pointer_msg(kind: PointerMsg, btn: u8, local: (f64, f64), origin: (i32, i32)) -> String {
+    let (x, y) = ((local.0 + origin.0 as f64).round() as i32, (local.1 + origin.1 as f64).round() as i32);
+    match kind {
+        PointerMsg::Down => format!("d:{btn},{x},{y},2"),
+        PointerMsg::Up => format!("u:{btn},{x},{y}"),
+        PointerMsg::Move => format!("m:{x},{y}"),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PointerMsg {
+    Down,
+    Up,
+    Move,
+}
+
 /// `{"t":"log","msg":..}` as one line.
 pub fn log_line(msg: &str) -> String {
     serde_json::json!({ "t": "log", "msg": msg }).to_string()

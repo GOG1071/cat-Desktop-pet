@@ -77,3 +77,15 @@ fn exit_codes_from_a_fake_globals_list() {
     assert_eq!(check_globals(&["wl_shm", "zwlr_layer_shell_v1"], &fmts).unwrap_err().code, EXIT_NO_CONNECT);
     assert_eq!((EXIT_NO_LAYER_SHELL, EXIT_NO_CONNECT, EXIT_NO_SHM_FORMAT), (10, 11, 12));
 }
+
+#[test]
+fn pointer_events_on_the_yarn_become_the_web_shims_fast_messages() {
+    // same wire format as LINUX_INPUT_SHIM_TAG in rust/src/assets.rs: flag 2 = direct hit, desktop px = surface px + bounds
+    assert_eq!(bounds_origin("b:3840,0,1920,1080"), Some((3840, 0)));
+    assert_eq!(bounds_origin("m:1,2"), None);
+    assert_eq!(bounds_origin("b:1,2"), None);
+    assert_eq!(pointer_msg(PointerMsg::Down, 0, (10.4, 20.6), (3840, 5)), "d:0,3850,26,2");
+    assert_eq!(pointer_msg(PointerMsg::Up, 1, (10.0, 20.0), (0, 0)), "u:1,10,20");
+    assert_eq!(pointer_msg(PointerMsg::Move, 0, (1.5, 2.5), (100, 100)), "m:102,103");
+    assert_eq!([0x110, 0x111, 0x112, 0x113].map(pointer_button), [Some(0), Some(1), Some(2), None]);
+}
