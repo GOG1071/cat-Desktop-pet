@@ -2,6 +2,8 @@
 //! outline is traced around the result as one smooth curve. Fields are f32 like the JS `Float32Array`s.
 
 use super::canvas::Cx;
+#[path = "melt.rs"]
+mod simd;
 use super::math::*;
 use super::skeleton::Skel;
 use super::volumes::*;
@@ -75,6 +77,59 @@ impl Rig {
 
     /// Distance to the hull of slices a and b, melted into `f`: k = 0 plain union, else the width of the melt.
     fn melt(&self, f: &mut [f32], a: usize, b: usize, step: usize, k: f64, inset: f64) {
+        let Dims { gw, gh, gx, gy, gs } = self.grid.d;
+        let (o1, o2) = (a * NDIR, b * NDIR);
+        let nj = NDIR / step;
+        let (mut c, mut s, mut h) = ([0.0f64; NDIR], [0.0f64; NDIR], [0.0f64; NDIR]);
+        for jj in 0..nj {
+            let j = jj * step;
+            c[jj] = self.cs[j];
+            s[jj] = self.sn[j];
+            h[jj] = self.hh[o1 + j].max(self.hh[o2 + j]) - inset;
+        }
+        let lo = |t: f64| t.max(0.0) as i64;
+        let x0 = lo(((-h[nj / 2] - PAD - gx) / gs).floor());
+        let x1 = (gw as i64 - 1).min(((h[0] + PAD - gx) / gs).ceil() as i64);
+        let y0 = lo(((-h[nj * 3 / 4] - PAD - gy) / gs).floor());
+        let y1 = (gh as i64 - 1).min(((h[nj / 4] + PAD - gy) / gs).ceil() as i64);
+        let (sa, sb) = (&self.sl[a], &self.sl[b]);
+        let (mx, my) = ((sa.cu + sb.cu) / 2.0, (sa.cv + sb.cv) / 2.0);
+        let far = (sa.quu.max(sa.qvv) + sa.quv.abs()).sqrt().max((sb.quu.max(sb.qvv) + sb.quv.abs()).sqrt()) + (sa.cu - sb.cu).hypot(sa.cv - sb.cv) / 2.0 - inset;
+        if !simd::available() {
+            return self.melt_scalar(f, a, b, step, k, inset);
+        }
+        // no cell farther than `reach` from the hull's circle is ever touched
+        let reach = far + PAD;
+        if reach < 0.0 {
+            return;
+        }
+        let (mut av, mut c32) = ([0.0f32; NDIR], [0.0f32; NDIR]);
+        for jj in 0..nj {
+            c32[jj] = c[jj] as f32;
+        }
+        for y in y0..=y1 {
+            let vv = gy + y as f64 * gs;
+            let dv = (vv - my) * (vv - my);
+            let rest = reach * reach - dv;
+            if rest < 0.0 {
+                continue;
+            }
+            let w = rest.sqrt();
+            let xa = lo(((mx - w - gx) / gs).floor() - 1.0).max(x0);
+            let xb = (((mx + w - gx) / gs).ceil() as i64 + 1).min(x1);
+            if xa > xb {
+                continue;
+            }
+            for jj in 0..nj {
+                av[jj] = (vv * s[jj] - h[jj]) as f32;
+            }
+            let r = simd::Row { c: &c32[..nj], a: &av[..nj], coarse: NDIR / 8 / step, k: k as f32, far: far as f32, mx: mx as f32, dv: dv as f32, pad: PAD as f32, gx: gx as f32, gs: gs as f32 };
+            simd::row(&r, &mut f[y as usize * gw..(y as usize + 1) * gw], xa as usize, xb as usize);
+        }
+    }
+
+    /// The scalar `melt` (hill climb from the best compass direction), used where AVX2 is missing.
+    fn melt_scalar(&self, f: &mut [f32], a: usize, b: usize, step: usize, k: f64, inset: f64) {
         let Dims { gw, gh, gx, gy, gs } = self.grid.d;
         let (o1, o2, c8) = (a * NDIR, b * NDIR, NDIR / 8);
         let mut h = [0.0f64; NDIR];
