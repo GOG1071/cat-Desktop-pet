@@ -53,11 +53,14 @@ fn main() {
     let (cats, secs, warm, fps): (usize, f64, f64, f64) = (arg("--cats", 8), arg("--secs", 60.0), arg("--warm", 5.0), arg("--fps", 60.0));
     let (w, h, px): (u32, u32, f64) = (arg("--w", 3840), arg("--h", 2160), arg("--px", 1.6));
     let (sync, build_only) = (has("--sync"), has("--build-only"));
+    let t_init = Instant::now();
     let mut target = if build_only { None } else { Some(GpuTarget::new().expect("gpu")) };
+    let init_ms = t_init.elapsed().as_secs_f64() * 1e3;
     if let Some(t) = &target {
         eprintln!("adapter: {}", t.adapter);
     }
     let tex = target.as_ref().map(|t| t.texture(w, h));
+    let mut first_ms = 0.0;
 
     let mut world = World::new(7);
     world.apply(&HostCmd::Resize { w: w as f64, h: h as f64, scale: 1.0 }, 1000.0);
@@ -118,6 +121,10 @@ fn main() {
         let f2 = Instant::now();
         if let (Some(t), Some((_, view))) = (target.as_mut(), tex.as_ref()) {
             t.render(&scene, view, w, h).expect("render");
+            if k == 0 {
+                t.wait();
+                first_ms = start.elapsed().as_secs_f64() * 1e3;
+            }
             let f3 = Instant::now();
             if sync {
                 t.wait();
@@ -137,6 +144,7 @@ fn main() {
         }
         k += 1;
     }
+    println!("  GpuTarget::new (device + vello pipelines) {init_ms:.0} ms; first frame (render + wait) {first_ms:.0} ms");
     let (cpu, wall) = (cpu_ticks() - t0_cpu, t0_wall.elapsed().as_secs_f64());
     println!(
         "gpu_bench world cats={cats} {w}x{h} px={px} fps={fps} sync={sync} build_only={build_only}: {frames} frames ({:.1} fps, {late} late) CPU={:.1}% of one core over {wall:.0}s",

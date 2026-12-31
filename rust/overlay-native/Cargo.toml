@@ -9,6 +9,13 @@ publish = false
 name = "CatCursorPetNative"
 path = "src/main.rs"
 
+[features]
+# GPU renderer (vello on wgpu/Vulkan, PreMultiplied alpha, no wl_shm). On by default; when Vulkan or the surface cannot be set
+# up at run time the host logs why and uses the tiny-skia + wl_shm path, which is always built. `--no-default-features` drops
+# the GPU code (and libwayland-client as a link-time dependency) from the binary.
+default = ["gpu"]
+gpu = ["cat-engine/gpu", "dep:vello", "dep:raw-window-handle", "dep:wayland-backend", "dep:pollster"]
+
 # Everything is Linux-only, like overlay-gtk4: Windows and macOS compile an empty binary and fetch nothing of this.
 [target.'cfg(target_os = "linux")'.dependencies]
 cat-engine = { path = "../cat-engine" }
@@ -25,3 +32,10 @@ rustix = { version = "1", features = ["fs", "shm", "mm"] }
 # Original MP3s, gapless loops. rodio decodes with symphonia; mp3 only.
 rodio = { version = "0.23", default-features = false, features = ["playback", "symphonia-mp3"] }
 symphonia = { version = "0.5", default-features = false, features = ["mp3"] }
+
+# GPU path. vello 0.12 needs wgpu 30 (re-exported as `vello::wgpu`). `client_system` hands the raw `wl_display` pointer to
+# Vulkan's Wayland WSI; it links libwayland-client (every Wayland session has it; overlay-gtk4 needs it too).
+vello = { version = "0.12.1", optional = true }
+raw-window-handle = { version = "0.6", optional = true }
+wayland-backend = { version = "0.3", features = ["client_system"], optional = true }
+pollster = { version = "0.4", optional = true }
