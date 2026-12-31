@@ -26,7 +26,22 @@ jobs:
       - name: Install system libraries
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends pkg-config libwayland-dev libxkbcommon-dev libasound2-dev
+          sudo apt-get install -y --no-install-recommends pkg-config libwayland-dev libxkbcommon-dev libasound2-dev fontconfig fonts-liberation
+      - name: Make system-ui resolve to Liberation Sans
+        # The toast golden was drawn with the face fontconfig names for system-ui on the reference machine
+        # (Liberation Sans); the runner's default would be another font and the pixels would differ.
+        run: |
+          mkdir -p ~/.config/fontconfig
+          cat > ~/.config/fontconfig/fonts.conf <<'FC'
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+          <fontconfig>
+            <match target="pattern"><test name="family"><string>system-ui</string></test>
+              <edit name="family" mode="assign" binding="strong"><string>Liberation Sans</string></edit></match>
+          </fontconfig>
+          FC
+          fc-cache -f
+          fc-match system-ui | tee /dev/stderr | grep -q "Liberation Sans"
       - name: Contract tests
         working-directory: rust
         run: cargo test --locked -p cat-engine --test contract_test --test dep_smoke
