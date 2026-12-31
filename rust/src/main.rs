@@ -4,6 +4,8 @@ mod assets;
 mod config;
 mod input_hook;
 #[cfg(target_os = "linux")]
+mod hypr_bind;
+#[cfg(target_os = "linux")]
 mod kwin_cursor;
 mod overlay;
 mod platform;
@@ -190,12 +192,18 @@ fn create_protocol_handler(
     }
 }
 
+#[cfg(target_os = "linux")]
+fn hypr_bind_available() -> bool { hypr_bind::is_hyprland() }
+#[cfg(not(target_os = "linux"))]
+fn hypr_bind_available() -> bool { false }
+
 fn push_panel_state(wv: &WebView, settings: &Settings) {
     let st = json!({
         "settings": settings,
         "monitors": platform::monitor_list_json(),
         "autoStart": config::get_autostart_enabled(),
         "vrmModels": config::list_vrm_models(),
+        "hyprland": cfg!(target_os = "linux") && hypr_bind_available(),
     });
     if let Ok(s) = serde_json::to_string(&st) {
         let _ = wv.evaluate_script(&format!("window.__panelState&&window.__panelState({})", s));
@@ -910,6 +918,16 @@ fn main() {
                                 }
                                 push_panel_state(&panel_wv, &settings);
                             }
+                        }
+                        #[cfg(target_os = "linux")]
+                        Some("hyprBind") => {
+                            let (ok, msg) = match hypr_bind::apply() {
+                                Ok(m) => (true, m),
+                                Err(e) => (false, e),
+                            };
+                            log_line(&log_path, &format!("hyprBind: ok={} {}", ok, msg));
+                            let res = json!({ "ok": ok, "msg": msg });
+                            let _ = panel_wv.evaluate_script(&format!("window.__hyprBindResult&&window.__hyprBindResult({})", res));
                         }
                         Some("hide") => panel_win.set_visible(false),
                         #[cfg(target_os = "linux")]

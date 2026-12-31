@@ -204,6 +204,8 @@ cd rust && cargo build --release      # builds CatCursorPet and CatCursorPetOver
   bind = SUPER ALT, 5, exec, CatCursorPet --action 5
   bind = SUPER ALT, C, exec, CatCursorPet --show-panel
   ```
+
+  On Hyprland the control panel has an **Add Super+Alt+C shortcut to Hyprland** button that writes this binding for you (Omarchy's `bindings.lua` or `hyprland.conf`, with a backup, skipping it if the keys are taken) and reloads Hyprland.
 - The tray icon (StatusNotifierItem) opens a menu with **Open panel**; settings and `vrm/` live in `~/.local/share/CatCursorPet/`, and *Launch at startup* writes `~/.config/autostart/cat-cursor-pet.desktop`.
 - **Clicks & scroll on Wayland**: no compositor exposes global mouse buttons, so the app reads mice from `/dev/input` (mice only, never keyboards). Give the logged-in user access to mouse devices once:
 

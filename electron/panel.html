@@ -305,6 +305,10 @@
     </div>
   </div>
 
+  <div id="row-hypr" hidden>
+    <button class="pill" id="btn-hypr" title="Adds a Hyprland key binding that opens this panel (backs up your config, then reloads Hyprland)">Add Super+Alt+C shortcut to Hyprland</button>
+  </div>
+
   <div class="mon-row">
     <span>Monitor:</span>
     <select id="sel-mon"></select>
@@ -363,6 +367,7 @@
   function render(st) {
     if (!st) return;
     lastState = st;
+    $('row-hypr').hidden = !st.hyprland;
     syncing = true;
     const s = st.settings;
     const picked = renderTabs(s);
@@ -448,6 +453,13 @@
     b.addEventListener('click', () => window.panelAPI.updateConfig({ maxFps: parseInt(b.dataset.fps, 10) }));
   });
   bindChk('chk-auto', (v) => window.panelAPI.setAutoStart(v));
+  $('btn-hypr').addEventListener('click', () => window.panelAPI.bindHyprland());
+  window.__hyprBindResult = (r) => {
+    const el = $('status-text');
+    el.textContent = r.msg;
+    $('dot').className = 'dot' + (r.ok ? '' : ' off');
+    setTimeout(() => render(lastState), 8000);
+  };
 
   $('sel-kind').addEventListener('change', (e) => {
     if (syncing) return;
