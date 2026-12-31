@@ -144,6 +144,30 @@ Open the control panel and press **Check for updates**; if a newer version exist
 
 ---
 
+## 📱 Android
+
+The cats also walk on top of your other apps on an Android phone (Android 8.0 or newer, arm64 or x86_64). Same Rust cat engine, same coats and sounds as the desktop pet.
+
+**Install.** Release APKs (`CatCursorPet-Android-<version>.apk`) are not attached to releases yet. Until they are, build the debug APK from a clone and install it with `adb install`:
+
+```bash
+# needs the Android SDK (ANDROID_HOME), NDK from android/gradle.properties, rust 1.100.1 + cargo-ndk
+bash android/ci/build-debug.sh        # -> android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+**Two permissions.**
+1. **Display over other apps**: open *Cat Cursor Pet*, tap **Allow**, switch it on in Android's page and go back. Without it **Start cats** stays disabled.
+2. **Notifications** (Android 13+): asked on the first **Start cats**. The "Cats are out" notification holds **Play**, **Hide**/**Show** and **Stop**; without it you stop the cats from the app.
+
+**Use it.** Tap **Start cats** and leave the app; the cat roams over the home screen and every app. Touches outside a cat's or a yarn ball's box go to the app below. Tap a cat to make it react, long-press to make it purr, drag the yarn ball and the cat chases it, long-press the ball to toss it.
+
+**Play mode** (**Play** in the notification, or a double tap on a cat): an invisible layer covers the screen and the cats follow your finger anywhere; the app below gets no touches. It ends on the **Stop playing** chip or after 8 s without a touch.
+
+**What Android does not allow.** An app never sees touches made in other apps, so outside play mode the cats follow your finger only during a drag that starts on a cat or the yarn ball. The cats do not come back after the phone restarts or Android closes the app: tap **Start cats** again. Android shows one cat (extra cats are off until the render cost is re-measured), and the desktop-only settings (renderer, monitor, hotkeys, cursor offset, VRM pet, click ripples, toasts) are not there. Google Play publishing is not part of this build.
+
+---
+
 ## ✨ Features
 
 - **Ultra-Light Rust Native Host (~1.4 MB, ~20 MB RAM)**: Embeds the full 3D engine, MP3 sound effects, 12 tray icons, and native Win32 / CoreGraphics input hooks into a single lightweight binary — **zero cursor stutter** even on 1000Hz gaming mice.

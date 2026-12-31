@@ -35,6 +35,30 @@ Tải bản cài đặt mới nhất tại **[Releases](https://github.com/thanh
 | **Windows 10 / 11 (x64)** | [`CatCursorPet-Windows-x64.zip`](https://github.com/thanhphu3495-hub/cat-Desktop-pet/releases/latest) | **~800 KB** | Giải nén → bấm đúp **`CatCursorPet.exe`** |
 | **macOS Apple Silicon (M1–M4)** | [`CatCursorPet-macOS-M4.dmg`](https://github.com/thanhphu3495-hub/cat-Desktop-pet/releases/latest) | **~2 MB** | Mở `.dmg` → kéo **`CatCursorPet.app`** vào **Applications** |
 
+## 📱 Android
+
+Bé mèo cũng đi trên các ứng dụng khác của điện thoại Android (Android 8.0 trở lên, arm64 hoặc x86_64). Cùng bộ máy mèo Rust, cùng bộ lông và âm thanh như bản máy tính.
+
+**Cài đặt.** Chưa có APK đính kèm trong bản phát hành (`CatCursorPet-Android-<version>.apk`). Hiện tại hãy tự build APK debug từ bản clone rồi cài bằng `adb install`:
+
+```bash
+# cần Android SDK (ANDROID_HOME), NDK trong android/gradle.properties, rust 1.100.1 + cargo-ndk
+bash android/ci/build-debug.sh        # -> android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+**Hai quyền.**
+1. **Hiển thị trên các ứng dụng khác**: mở *Cat Cursor Pet*, bấm **Allow**, bật công tắc trong trang của Android rồi quay lại. Chưa bật thì nút **Start cats** bị khóa.
+2. **Thông báo** (Android 13+): hỏi ở lần **Start cats** đầu tiên. Thông báo "Cats are out" có **Play**, **Hide**/**Show** và **Stop**; không có thông báo thì bạn dừng mèo ngay trong ứng dụng.
+
+**Dùng.** Bấm **Start cats** rồi thoát ứng dụng; mèo đi trên màn hình chính và mọi ứng dụng. Chạm ngoài khung của mèo hoặc cuộn len thì ứng dụng bên dưới nhận chạm như bình thường. Chạm mèo để nó phản ứng, nhấn giữ để nó gừ, kéo cuộn len để mèo đuổi theo, nhấn giữ cuộn len để ném.
+
+**Chế độ Play** (**Play** trong thông báo, hoặc chạm đúp vào mèo): một lớp trong suốt phủ màn hình, mèo chạy theo ngón tay ở mọi nơi; ứng dụng bên dưới không nhận chạm. Kết thúc khi bấm **Stop playing** hoặc sau 8 giây không chạm.
+
+**Android không cho phép.** Một ứng dụng không bao giờ thấy chạm xảy ra trong ứng dụng khác, nên ngoài chế độ Play mèo chỉ theo ngón tay khi bạn kéo bắt đầu từ mèo hoặc cuộn len. Mèo không tự quay lại sau khi khởi động lại máy hoặc khi Android đóng ứng dụng: bấm **Start cats** lần nữa. Android hiện một bé mèo (mèo phụ tắt cho tới khi đo lại chi phí vẽ), và các cài đặt chỉ có trên máy tính (renderer, màn hình, phím tắt, độ lệch con trỏ, pet VRM, gợn sóng khi click, toast) không có. Chưa đăng lên Google Play.
+
+---
+
 ## ⌨️ Phím tắt toàn cục (`Ctrl + 1..9`)
 
 `1` Meow! · `2` Gừ thả tim · `3` Chóng mặt · `4` Vươn vai · `5` Ném cuộn len · `6` Đổi 12 bé mèo · `7` Đổi chế độ (Theo chuột / Tự đi / Ngủ Zzz) · `8` Loading · `9` Ẩn/Hiện bé mèo.

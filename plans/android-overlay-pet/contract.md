@@ -1,4 +1,4 @@
-# Contract: Android overlay pet (rev 1)
+# Contract: Android overlay pet (rev 1.1)
 
 Owner: plan author (t1k-planner for this plan). Lanes (phases 3 and 4) never edit this file; a change request goes to
 the Owner, who re-briefs. Rev 1 was committed by phase 2 with phase 1's numbers in A8 and the Owner's decisions on
@@ -57,7 +57,7 @@ The exact export names are listed one per line in `android/native/jni-exports.tx
 | `nativeAction(h: Long, actionJson: String)` | `HostCmd::Action` (meow, purr, tossYarn, ...) |
 | `nativeVisible(h: Long, on: Boolean)` | `HostCmd::Visible` |
 | `nativeStep(h: Long, dtMs: Double, nowMs: Double, out: FloatArray): Int` | `World::step`; writes one record per window `[id, x0, y0, x1, y1]` (the item's own box in physical px, NO margin), returns the record count |
-| `nativeRender(h: Long, id: Int, surface: Surface, leftPx: Int, topPx: Int): Boolean` | draws the items of window `id` into the Surface (A4), `false` = nothing changed |
+| `nativeRender(h: Long, id: Int, surface: Surface, leftPx: Int, topPx: Int): Boolean` | draws the items of window `id` into the Surface (A4), `false` = nothing changed. "Unchanged" means the same item, the same `leftPx/topPx` and the same Surface; the engine keeps its reference to the window, so a re-added window (Show, play mode) is a new Surface and draws again. Buffer px per CSS px is `min(density, renderScaleCap)` and equals the Surface size / window size x density, because Kotlin sizes each buffer `window x min(1, renderScaleCap / density)` |
 | `nativeProbe(h: Long): String` | debug builds: `World::probe()` as JSON, for the A5 log lines |
 | `nativeAudioCreate(sampleRate: Int): Long` / `nativeAudioRender(a: Long, out: FloatArray)` / `nativeAudioDestroy(a: Long)` | A7 |
 | `nativeDestroy(h: Long)` | drops the World |
@@ -119,9 +119,12 @@ outside play mode cats follow the finger only during a gesture that started on a
   Stop: World destroyed, service stopped, notification removed.
 - Foreground service type `specialUse`, `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` = "Shows animated pet cats over other apps
   while the user has them switched on"; permissions `SYSTEM_ALERT_WINDOW`, `FOREGROUND_SERVICE`,
-  `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`. Started only from the visible settings Activity, after the
-  first overlay window is shown (Android 15 rule, DOCUMENTED developer.android.com/about/versions/15/behavior-changes-15,
-  retrieved 2026-12-31). `START_NOT_STICKY` (if Android kills the process the cats are gone until the user starts them
+  `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`. Started only from the visible settings Activity (the app then has a
+  visible window, which is what the Android 15 background-start rule asks for, DOCUMENTED
+  developer.android.com/about/versions/15/behavior-changes-15, retrieved 2026-12-31), and `startForeground()` runs in
+  `onStartCommand`, BEFORE the first overlay window: `startForegroundService()` obliges the service to call it within
+  seconds, and the engine and windows start on the render thread afterwards (rev 1.1, phase 5; was "after the first
+  overlay window is shown"). `START_NOT_STICKY` (if Android kills the process the cats are gone until the user starts them
   again, PACK step 14); no start on boot.
 - Notification channel `pet` (low importance), actions Play, Hide/Show, Stop (words: PACK step 5).
 - Debug builds only (`BuildConfig.DEBUG`): the launch extra `autostart=1` starts the cats without the button; log tag
