@@ -34,6 +34,12 @@ jobs:
           ndk=$(sed -n 's/^catpet.ndkVersion=//p' android/gradle.properties)
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > /dev/null
           cargo install cargo-ndk --locked
+      - name: Version from rust/Cargo.toml
+        run: |
+          v=$(sed -n '3s/^version = "\(.*\)"$/\1/p' rust/Cargo.toml)
+          IFS=. read -r ma mi pa <<<"$v"
+          echo "ORG_GRADLE_PROJECT_catpetVersionName=$v" >> "$GITHUB_ENV"
+          echo "ORG_GRADLE_PROJECT_catpetVersionCode=$((ma*10000 + mi*100 + pa))" >> "$GITHUB_ENV"
       - uses: gradle/actions/setup-gradle@v4
       - name: Kotlin tests and lint
         run: bash android/ci/test-app.sh

@@ -1,6 +1,6 @@
 [package]
 name = "cat_cursor_pet"
-version = "2.2.1"
+version = "2.3.0"
 edition = "2021"
 description = "Cat Cursor Pet — Ultra-light Native Rust Desktop Pet for Windows 10/11 & macOS Apple Silicon M4 (12 3D Cats, Yarn Physics, File Drag, Multi-Monitor)"
 
