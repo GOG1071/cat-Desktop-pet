@@ -1,8 +1,8 @@
-# Contract: Android overlay pet (rev 1, draft until phase 2 commits it)
+# Contract: Android overlay pet (rev 1)
 
 Owner: plan author (t1k-planner for this plan). Lanes (phases 3 and 4) never edit this file; a change request goes to
-the Owner, who re-briefs. Phase 1 filled the two values marked `<- phase 1` (A8); phase 2 commits rev 1 before any lane
-spawns. Checked by `android/native/tests/contract_test.rs` (A3, Rust side), `android/native/jni-exports.txt` (A2, both
+the Owner, who re-briefs. Rev 1 was committed by phase 2 with phase 1's numbers in A8 and the Owner's decisions on
+phase 1 (A8). Checked by `android/native/tests/contract_test.rs` (A3, Rust side), `android/native/jni-exports.txt` (A2, both
 sides) and `android/ci/verify-release-build.sh` (A9).
 
 User-visible words are NOT in this file: `docs/review/android-overlay-pet/PACK.md` § "What the user sees and does" is
@@ -136,7 +136,7 @@ Shown: `coat`, `scale`, `sound`, `soundVolume`, `yarnEnabled`, `mode`, `reactCli
 `maxFps`, `extraCats`. Not shown on Android (no meaning on a phone): `renderer`, `lastMonitor`, `cursorOffset`,
 `monitorIndex`, `hotkeysEnabled`, `hotkeyModifier`, `reactScroll`, `reactShake`, `clickRipples`, `showBones`,
 `petKind`/`vrmModel` (VRM is not ported). Android defaults: `scale 0.5`, `mode "roam"`, `maxFps 30`, extra cats at most
-`maxExtraCats`; everything else = `Settings::default()` (`rust/src/config.rs:164`).
+`maxExtraCats` (0 in v1, A8); everything else = `Settings::default()` (`rust/src/config.rs:164`).
 
 ## A7. Sound
 
@@ -152,8 +152,17 @@ threads share). An `AudioTrack` that fails to open logs one line and the Sound r
 
 `android/app/src/main/assets/tuning.json`, read by Kotlin at service start and passed where needed:
 `windowMarginDp 16`, `followReleaseMs 3000`, `playIdleMs 8000`, `longPressMs 500`, `batterySaverFps 15`,
-`frameBudgetMs 10`, `renderScaleCap 1.5`, `maxExtraCats 0` (phase 1, Pixel 4 XL: no px met the D2 half-budget, so the lowest candidate; `progress/1-bench.md`). Every value is `provisional` until
-phase 5 measures it on a phone. Touch slop and double-tap timeout are the platform's (A3), not ours.
+`frameBudgetMs 10`, `renderScaleCap 1.5`, `maxExtraCats 0`. Every value is `provisional` until phase 5 measures it on
+a phone, except the two below, which the Owner confirmed for v1.
+
+- Owner decision on phase 1 (Pixel 4 XL, `progress/1-bench.md`; no px met the D2 half-budget, so the rule gave the lowest
+  candidate): `renderScaleCap 1.5` and `maxExtraCats 0` are CONFIRMED for v1, so Android shows ONE cat (the main cat);
+  the `extraCats` setting is capped at `maxExtraCats` (A6), i.e. empty in v1.
+- Reading of px (phase 1's): px = cat scale x buffer scale. The cap binds the BUFFER scale in A4
+  (`min(density, renderScaleCap)`), and the bench px is that product at the cat's own scale.
+- Re-measure: the desktop GPU lane is adding a per-pose shape cache to cat-engine render. The fixed geometry cost
+  (about 4.7 ms per draw at px 1.0 on the phone) dominates there too, so `renderScaleCap` and `maxExtraCats` are to be
+  re-measured with the D2 rule after that cache lands. Not part of phase 2; no value changes until then.
 
 ## A9. Versions, signing, artifacts
 
