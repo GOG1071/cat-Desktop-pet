@@ -9,6 +9,7 @@ mod hypr_bind;
 mod kwin_cursor;
 mod overlay;
 mod platform;
+mod updater;
 
 use config::{COATS, MAX_EXTRA_CATS, MODES, Settings};
 use input_hook::HookEvent;
@@ -39,6 +40,8 @@ enum UserEvent {
     Hook(HookEvent),
     PetIpc(String),
     PanelIpc(String),
+    /// Updater progress as JSON `{stage,msg,version}`, sent from its worker thread.
+    Updater(String),
     TrayClick,
     MenuAction(MenuId),
 }
@@ -204,6 +207,7 @@ fn push_panel_state(wv: &WebView, settings: &Settings) {
         "autoStart": config::get_autostart_enabled(),
         "vrmModels": config::list_vrm_models(),
         "hyprland": cfg!(target_os = "linux") && hypr_bind_available(),
+        "version": updater::VERSION,
     });
     if let Ok(s) = serde_json::to_string(&st) {
         let _ = wv.evaluate_script(&format!("window.__panelState&&window.__panelState({})", s));
@@ -329,6 +333,8 @@ fn main() {
     }
 
     platform::init_app_env();
+    #[cfg(target_os = "windows")]
+    updater::cleanup_old();
 
     let data_dir = config::resolve_data_dir();
     let log_path = data_dir.join("runtime_rust.log");
@@ -929,6 +935,13 @@ fn main() {
                             let res = json!({ "ok": ok, "msg": msg });
                             let _ = panel_wv.evaluate_script(&format!("window.__hyprBindResult&&window.__hyprBindResult({})", res));
                         }
+                        Some(t @ ("updCheck" | "updInstall")) => {
+                            let p = proxy.clone();
+                            updater::spawn(t == "updInstall", std::sync::Arc::new(move |stage, msg, version| {
+                                let ev = json!({ "stage": stage, "msg": msg, "version": version });
+                                let _ = p.send_event(UserEvent::Updater(ev.to_string()));
+                            }));
+                        }
                         Some("hide") => panel_win.set_visible(false),
                         #[cfg(target_os = "linux")]
                         Some("drag") => {
@@ -942,6 +955,14 @@ fn main() {
                         }
                         _ => {}
                     }
+                }
+            }
+            Event::UserEvent(UserEvent::Updater(body)) => {
+                log_line(&log_path, &format!("updater: {}", body));
+                let _ = panel_wv.evaluate_script(&format!("window.__updaterResult&&window.__updaterResult({})", body));
+                if serde_json::from_str::<Value>(&body).ok().and_then(|v| v["stage"].as_str().map(|s| s == "restart")) == Some(true) {
+                    input_hook::stop();
+                    *control_flow = ControlFlow::Exit;
                 }
             }
             Event::UserEvent(UserEvent::TrayClick) => {
