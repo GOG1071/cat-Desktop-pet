@@ -154,7 +154,7 @@ class PetService : Service() {
             touch = ::onTouch, onDoubleTap = ::startPlay, onPlayTouch = ::resetPlayIdle, onPlayStopped = ::playStopped,
         )
         governor = FrameGovernor(tuning.frameBudgetMs.toDouble(), tuning.renderScaleCap.toDouble(), scaleSteps = canvas == null)
-        loop = FrameLoop(governor!!, onStep = ::applyRenderScale, onFrame = ::onFrame)
+        loop = FrameLoop(governor!!, onStep = ::applyRenderScale, critical = { wall -> canvas?.criticalPathMs(wall) ?: wall }, onFrame = ::onFrame)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
@@ -197,7 +197,8 @@ class PetService : Service() {
     private fun shutdown() {
         loop?.stop(); loop = null; governor = null
         handler.removeCallbacks(playIdle)
-        windows?.removeAll(); windows = null; canvas = null
+        canvas?.close(); canvas = null // finishes the queued replay before the Surfaces go
+        windows?.removeAll(); windows = null
         sound?.stop(); sound = null
         if (engine != 0L) runCatching { NativeEngine.nativeDestroy(engine) }.onFailure { CatLog.error("destroy failed", it) }
         if (audio != 0L) runCatching { NativeEngine.nativeAudioDestroy(audio) }.onFailure { CatLog.error("audio destroy failed", it) }
@@ -239,6 +240,7 @@ class PetService : Service() {
         } catch (u: CanvasUnavailable) {
             // Not silent: the reason is in logcat in release builds too. The engine redraws every window on the CPU path.
             Log.w("catpet", "catpet: hardware canvas unavailable, drawing with the CPU path: ${u.message}", u)
+            c.close() // the queued frames end before the CPU path draws on the same Surface
             canvas = null
             renderer = "cpu"
             NativeEngine.nativeConfig(e, """{"renderer":"cpu"}""")

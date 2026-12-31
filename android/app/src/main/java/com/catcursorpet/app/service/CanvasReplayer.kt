@@ -9,10 +9,17 @@ import android.graphics.PorterDuff
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import com.catcursorpet.app.engine.NativeEngine
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /** `Surface.lockHardwareCanvas()` or `unlockCanvasAndPost` failed: the caller falls back to the CPU renderer. */
 class CanvasUnavailable(message: String, cause: Throwable) : Exception(message, cause)
@@ -22,7 +29,10 @@ class CanvasUnavailable(message: String, cause: Throwable) : Exception(message, 
  * list ([NativeEngine.nativeRecord]; the format is documented in `rust/cat-engine/src/render/canvas_dl.rs`), this class
  * replays it on `Surface.lockHardwareCanvas()` and posts it. One path, three paints and the float array are reused every
  * frame; only gradients allocate (a shader must not be mutated once a recorded frame may still draw with it).
- * All calls come from the render thread.
+ *
+ * Two stages on two threads: [draw] (render thread: the only one that calls Rust, the engine is not thread-safe) records
+ * into one of two float arrays while the "catpet-replay" thread replays and posts the other, so a frame costs the larger
+ * of the two instead of their sum. The picture shows one frame later than it was recorded.
  *
  * Gaps against the tiny-skia / vello canvases (everything else is the same calls with the same numbers):
  *  - Gradients are two-point radials. API 31+ has them (`RadialGradient` with start and end circles); below API 31 the
@@ -31,7 +41,15 @@ class CanvasUnavailable(message: String, cause: Throwable) : Exception(message, 
  *  - Clips are anti-aliased paths through HWUI's clip stack, as the other two canvases do.
  */
 class CanvasReplayer(private val engine: Long) {
-    private var list = FloatArray(INITIAL_FLOATS)
+    /** One recorded window: the float list, how much of it is valid, and where it goes. Doubles as its own replay job. */
+    private inner class Slot : Runnable {
+        var list = FloatArray(INITIAL_FLOATS)
+        var n = 0
+        var surface: Surface? = null
+        override fun run() = replayJob(this)
+    }
+
+    // Replay thread only: the path, the matrix and the paints.
     private val path = Path()
     private val matrix = Matrix()
     private val m9 = FloatArray(9).also { it[8] = 1f }
@@ -42,47 +60,122 @@ class CanvasReplayer(private val engine: Long) {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+
+    /** Free slots. Two: the render thread records into one while the replay thread draws the other (one frame of latency). */
+    private val free = ArrayBlockingQueue<Slot>(SLOTS).also { q -> repeat(SLOTS) { q.add(Slot()) } }
+    private val replayThread = HandlerThread("catpet-replay", Process.THREAD_PRIORITY_DISPLAY).also { it.start() }
+    private val replayHandler = Handler(replayThread.looper)
+
+    /** Set by the replay thread, thrown by the next [draw] on the render thread. */
+    @Volatile private var failure: Throwable? = null
+    @Volatile private var closed = false
+
+    // Replay thread adds, the render thread takes (and zeroes) them once per frame in [criticalPathMs].
+    private val replayNs = AtomicLong()
+    private val replayJobs = AtomicInteger()
+
+    // Render thread only: the average over TIMING_FRAMES frames.
     private var frames = 0
-    private var replayNs = 0L
+    private var wallSum = 0.0
+    private var criticalSum = 0.0
+    private var replaySum = 0.0
 
     /**
-     * Records window [id] and draws it on [surface]. Returns false when nothing changed (nothing was drawn). [gen] changes
-     * when the window's Surface is a new one (the Rust redraw cache is keyed on it). Throws [CanvasUnavailable] when the
-     * Surface cannot give a hardware canvas.
+     * Records window [id] on the calling (render) thread and queues its replay + post on the replay thread; returns false
+     * when nothing changed (nothing was recorded or drawn). [gen] changes when the window's Surface is a new one (the Rust
+     * redraw cache is keyed on it). Blocks only while both slots are still being replayed. Throws [CanvasUnavailable] when
+     * the Surface cannot give a hardware canvas (found by the replay thread, so it surfaces one frame late; in-flight
+     * frames are finished first so the CPU path can take the Surface over).
      */
     fun draw(surface: Surface, id: Int, left: Int, top: Int, gen: Int): Boolean {
-        var n = NativeEngine.nativeRecord(engine, id, left, top, gen, list)
-        if (n < 0) {
-            list = FloatArray(-n + (-n shr 2))
-            n = NativeEngine.nativeRecord(engine, id, left, top, gen, list)
-            check(n > 0) { "nativeRecord returned $n after growing the list to ${list.size} floats" }
-        }
-        if (n == 0) return false
-        val t0 = SystemClock.elapsedRealtimeNanos()
-        val canvas = try {
-            surface.lockHardwareCanvas()
-        } catch (e: RuntimeException) {
-            throw CanvasUnavailable("lockHardwareCanvas: $e", e)
-        }
+        failure?.let { drain(); throw it }
+        val slot = free.poll(STALL_MS, TimeUnit.MILLISECONDS) ?: error("catpet-replay thread stalled for ${STALL_MS}ms")
+        var queued = false
         try {
-            canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-            val saved = canvas.save()
-            replay(canvas, list, n)
-            canvas.restoreToCount(saved)
-        } finally {
-            try {
-                surface.unlockCanvasAndPost(canvas)
-            } catch (e: RuntimeException) {
-                throw CanvasUnavailable("unlockCanvasAndPost: $e", e)
+            var n = NativeEngine.nativeRecord(engine, id, left, top, gen, slot.list)
+            if (n < 0) {
+                slot.list = FloatArray(-n + (-n shr 2))
+                n = NativeEngine.nativeRecord(engine, id, left, top, gen, slot.list)
+                check(n > 0) { "nativeRecord returned $n after growing the list to ${slot.list.size} floats" }
             }
+            if (n == 0) return false
+            slot.n = n
+            slot.surface = surface
+            queued = replayHandler.post(slot)
+            check(queued) { "catpet-replay thread is gone" }
+            return true
+        } finally {
+            if (!queued) free.offer(slot)
         }
-        replayNs += SystemClock.elapsedRealtimeNanos() - t0
+    }
+
+    /**
+     * The frame's cost on the critical path: the two stages overlap, so it is the larger of the render thread's [wallMs]
+     * (step + record + any wait for a free slot) and the replay thread's time since the last call. Feed this to the
+     * governor, not the sum. Call once per drawn frame, on the render thread.
+     */
+    fun criticalPathMs(wallMs: Double): Double {
+        val jobs = replayJobs.getAndSet(0)
+        val replayMs = replayNs.getAndSet(0) / 1e6
+        val critical = if (jobs == 0) wallMs else maxOf(wallMs, replayMs)
+        wallSum += wallMs; criticalSum += critical; replaySum += replayMs
         if (++frames == TIMING_FRAMES) {
-            Log.i(TAG, "catpet: canvas timing: replay+post ${"%.2f".format(replayNs / 1e6 / frames)}ms (avg of $frames frames)")
-            frames = 0
-            replayNs = 0L
+            Log.i(TAG, "catpet: canvas timing: critical path ${"%.2f".format(criticalSum / frames)}ms = max(render thread ${"%.2f".format(wallSum / frames)}ms, replay+post ${"%.2f".format(replaySum / frames)}ms) (avg of $frames frames)")
+            frames = 0; wallSum = 0.0; criticalSum = 0.0; replaySum = 0.0
         }
-        return true
+        return critical
+    }
+
+    /** Waits for the queued frames to finish and stops the replay thread. Render thread; call before the Surfaces go away. */
+    fun close() {
+        if (closed) return
+        drain()
+        replayThread.quitSafely()
+    }
+
+    private fun drain() {
+        closed = true
+        repeat(SLOTS) { free.poll(STALL_MS, TimeUnit.MILLISECONDS) }
+    }
+
+    /** Replay thread: draws one recorded window and returns its slot. */
+    private fun replayJob(s: Slot) {
+        val surface = s.surface
+        try {
+            if (surface == null || failure != null || !surface.isValid) return // a dead Surface: its replacement redraws (new gen)
+            val t0 = SystemClock.elapsedRealtimeNanos()
+            val canvas = try {
+                surface.lockHardwareCanvas()
+            } catch (e: RuntimeException) {
+                lost(surface, "lockHardwareCanvas", e)
+                return
+            }
+            try {
+                canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+                val saved = canvas.save()
+                replay(canvas, s.list, s.n)
+                canvas.restoreToCount(saved)
+            } finally {
+                try {
+                    surface.unlockCanvasAndPost(canvas)
+                } catch (e: RuntimeException) {
+                    lost(surface, "unlockCanvasAndPost", e)
+                }
+            }
+            replayNs.addAndGet(SystemClock.elapsedRealtimeNanos() - t0)
+            replayJobs.incrementAndGet()
+        } catch (t: Throwable) {
+            failure = t
+        } finally {
+            s.surface = null
+            free.offer(s)
+        }
+    }
+
+    /** A lock/post failure: harmless when the Surface was destroyed under us (a resize), else the renderer is unusable. */
+    private fun lost(surface: Surface, what: String, e: RuntimeException) {
+        if (surface.isValid) failure = CanvasUnavailable("$what: $e", e)
+        else Log.i(TAG, "catpet: $what on a Surface that was destroyed, frame dropped: $e")
     }
 
     private fun replay(c: Canvas, d: FloatArray, n: Int) {
@@ -175,6 +268,9 @@ class CanvasReplayer(private val engine: Long) {
     private companion object {
         const val TAG = "catpet"
         const val TIMING_FRAMES = 240
+        const val SLOTS = 2
+        /** A slot is back within a frame or two; this long means the replay thread is wedged. */
+        const val STALL_MS = 2000L
         /** A cat frame is about 20k floats; this holds it and the array only ever grows. */
         const val INITIAL_FLOATS = 32768
 

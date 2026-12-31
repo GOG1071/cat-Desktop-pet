@@ -262,15 +262,12 @@ impl<'a> Cx<'a> {
         }
         let m = self.m;
         let head = [g.p0.0, g.p0.1, g.p0.2, g.p1.0, g.p1.1, g.p1.2, m.a, m.b, m.c, m.d, m.e, m.f];
-        let stops: Vec<[f32; 5]> = g.stops.iter().map(|(t, c)| {
-            let k = self.rgba(*c);
-            [*t, k[0], k[1], k[2], k[3]]
-        }).collect();
         self.dl.data.push(OP_FILL_GRAD);
         self.dl.data.extend(head.iter().map(|v| *v as f32));
-        self.dl.data.push(stops.len() as f32);
-        for s in &stops {
-            self.dl.data.extend_from_slice(s);
+        self.dl.data.push(g.stops.len() as f32);
+        for (t, c) in &g.stops {
+            let k = self.rgba(*c);
+            self.dl.data.extend_from_slice(&[*t, k[0], k[1], k[2], k[3]]);
         }
     }
     pub fn stroke(&mut self, c: Col, lw: f64) {
