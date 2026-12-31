@@ -338,7 +338,7 @@ dependencies = [
 
 [[package]]
 name = "cat_cursor_overlay"
-version = "2.3.1"
+version = "2.3.2"
 dependencies = [
  "async-channel",
  "gtk4",
@@ -349,7 +349,7 @@ dependencies = [
 
 [[package]]
 name = "cat_cursor_pet"
-version = "2.3.1"
+version = "2.3.2"
 dependencies = [
  "gtk",
  "gtk-layer-shell",
