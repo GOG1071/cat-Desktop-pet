@@ -140,3 +140,68 @@ mod avx2 {
         }
     }
 }
+
+/// `smin` of the JS (a polynomial smooth minimum of width `k`), f32 and without a branch so that loops of it vectorise.
+#[inline(always)]
+fn smin(a: f32, b: f32, k: f32) -> f32 {
+    let h = (k - (a - b).abs()).max(0.0);
+    a.min(b) - h * h / k / 4.0
+}
+
+/// The parts' fields melted into the outline field: body and skull with the limbs, tail and ears. `kl` is the width of the
+/// limb-to-body melt. Writes `sum`.
+pub fn join(sum: &mut [f32], fields: [&[f32]; 9], kl: f32) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if available() {
+            // SAFETY: `available()` found AVX2.
+            return unsafe { join_avx2(sum, fields, kl) };
+        }
+    }
+    join_any(sum, fields, kl)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn join_avx2(sum: &mut [f32], fields: [&[f32]; 9], kl: f32) {
+    join_any(sum, fields, kl)
+}
+
+#[inline(always)]
+fn join_any(sum: &mut [f32], f: [&[f32]; 9], kl: f32) {
+    let n = sum.len();
+    let f: Vec<&[f32]> = f.iter().map(|x| &x[..n]).collect();
+    for q in 0..n {
+        let b = f[0][q];
+        let mut c = smin(b, f[6][q], 4.0);
+        for p in 1..=4 {
+            c = c.min(smin(b, f[p][q], kl));
+        }
+        sum[q] = c.min(smin(f[6][q], f[7][q].min(f[8][q]), 2.0));
+    }
+}
+
+/// `sum = smin(sum, tail, 5)` over the whole grid.
+pub fn add_tail(sum: &mut [f32], tail: &[f32]) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if available() {
+            // SAFETY: `available()` found AVX2.
+            return unsafe { add_tail_avx2(sum, tail) };
+        }
+    }
+    add_tail_any(sum, tail)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn add_tail_avx2(sum: &mut [f32], tail: &[f32]) {
+    add_tail_any(sum, tail)
+}
+
+#[inline(always)]
+fn add_tail_any(sum: &mut [f32], tail: &[f32]) {
+    for (s, t) in sum.iter_mut().zip(tail) {
+        *s = smin(*s, *t, 5.0);
+    }
+}
