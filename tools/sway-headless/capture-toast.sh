@@ -50,7 +50,7 @@ x, y = xy.split(",")
 w, h = wh.split("x")
 json.dump({"version": 1, "what": "toast pill fully shown, real WebKit (GTK4 helper, GskGLRenderer) in headless Sway, grim",
            "text": text, "output": [1920, 1080, 1], "crop": {"x": int(x), "y": int(y), "w": int(w), "h": int(h)},
-           "background": "#2b5d8a", "css": "font 600 13px/1.3 \"Segoe UI\", system-ui, sans-serif; padding 8px 16px; radius 999px; bottom 36px; fade 0.22s ease",
+           "background": "#000000", "background_note": "sway bg needs swaybg, which is not installed here, so the headless output stays black (measured: toast_bg.png is all srgb(0,0,0))", "css": "font 600 13px/1.3 \"Segoe UI\", system-ui, sans-serif; padding 8px 16px; radius 999px; bottom 36px; fade 0.22s ease",
            "fc_match_system_ui": fc("system-ui"), "fc_match_sans_serif": fc("sans-serif"), "fc_match_segoe_ui": fc("Segoe UI"),
            "files": {"toast_shown.png": sha("toast_shown.png"), "toast_bg.png": sha("toast_bg.png")}},
           open(f"{out}/toast.json", "w"), indent=1)

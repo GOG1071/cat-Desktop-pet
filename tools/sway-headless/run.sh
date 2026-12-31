@@ -26,6 +26,7 @@ chmod 700 "$root"
 mkdir -p "$root/run" "$root/data" "$root/config/sway"
 chmod 700 "$root/run"
 cat > "$root/config/sway/config" <<CFG
+# needs swaybg; without it the output is black (measured on this machine)
 output * bg #2b5d8a solid_color
 default_border none
 focus_follows_mouse no
