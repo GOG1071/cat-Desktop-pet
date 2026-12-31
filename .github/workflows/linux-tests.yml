@@ -1,0 +1,57 @@
+name: Linux native renderer tests
+
+# release.yml runs only on workflow_dispatch and tags; this runs on every PR and push. No compositor is needed:
+# the headless-Sway acceptance (tools/sway-headless/accept-integration.sh) stays a local check.
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: cat-engine and overlay-native tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust }
+      - name: Install system libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pkg-config libwayland-dev libxkbcommon-dev libasound2-dev
+      - name: Contract tests
+        working-directory: rust
+        run: cargo test --locked -p cat-engine --test contract_test --test dep_smoke
+      - name: Render tests (goldens and extents)
+        working-directory: rust
+        run: cargo test --locked --release -p cat-engine --test render_golden --test render_extents
+      - name: Behaviour tests
+        working-directory: rust
+        run: cargo test --locked -p cat-engine --test behaviour_trace
+      - name: Host unit tests
+        working-directory: rust
+        run: cargo test --locked -p overlay-native --test dep_smoke --test protocol_test --test compose_test --test audio_test --test blit_world_test
+
+  www-drift:
+    name: www/ drift check (warns only)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Install the JS harness dependencies
+        working-directory: tools/golden
+        run: bun install --frozen-lockfile
+      - name: Compare www/ with the committed asset dumps
+        working-directory: tools/golden
+        run: |
+          if ! bun dump-assets.mjs --check; then
+            echo "::warning::www/ has drifted from the committed asset dumps used by the native renderer; run tools/golden/accept-phase1.sh --regen"
+          fi
