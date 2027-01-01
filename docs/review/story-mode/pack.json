@@ -4,8 +4,17 @@
   "title": "Story mode",
   "kind": "feature",
   "level": "big",
-  "status": "waiting",
+  "status": "approved",
   "approver": "ai",
   "created": "2027-01-01",
-  "approval": null
+  "approval": {
+    "by": "ai",
+    "date": "2027-01-01",
+    "evidence": "ai: fresh reviewer (3 rounds) compared plans/story-mode contract, phases 1-7, tree/, PACK.md with rust/src/main.rs, config.rs, overlay.rs, rust/Cargo.toml, cat-engine world.rs/contract.rs/behaviour/{host,app,roam,social,mod}.rs/render/coat.rs, overlay-native engine.rs/protocol.rs/host/draw.rs, linux-tests.yml, electron/panel.html",
+    "hash": "fd5967cc0a67e73774a164393d4d5b8160a1940e277e41e1e8ed000d5e78ebb1",
+    "images": {
+      "panel-wireframe.svg": "eff1c1239cc53c0393470e72c94a5c9c6c7006c00b19a8a0fdb9e5e395cce077"
+    },
+    "level": "big"
+  }
 }
