@@ -208,7 +208,7 @@ never wait on it.
 
 ## Tree
 
-Merge-up tree (trigger printed `"tree":true`, 7 leaves / 45 files (re-run after the story-model crate change); preflight ok; `tree-check` PASS on all five
+Merge-up tree (trigger printed `"tree":true`, 7 leaves / 47 files (re-run after the story-model crate change); preflight ok; `tree-check` PASS on all five
 nodes): `tree/0-root.md` does phases 1, 6 and 7 and the PR; leaves `tree/1-model.md` (phase 2), `tree/2-engine.md`
 (3), `tree/3-render.md` (4), `tree/4-panel.md` (5). Each leaf is routed with two `allowed_files` entries (a folder
 glob and its test glob).
