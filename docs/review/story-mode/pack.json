@@ -1,0 +1,11 @@
+{
+  "schema": "t1k-review-pack/1",
+  "slug": "story-mode",
+  "title": "Story mode",
+  "kind": "feature",
+  "level": "big",
+  "status": "waiting",
+  "approver": "ai",
+  "created": "2027-01-01",
+  "approval": null
+}
