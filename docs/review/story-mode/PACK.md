@@ -34,7 +34,7 @@ Plan: `plans/story-mode/README.md`; contract (every message, type and save rule 
 8. **Needs over time.** Food, water and sleep go down while the app runs (slower while a cat sleeps). Happiness moves toward how fed, watered and rested the cat is. When a need drops below 20, a toast says "Cat 2 is hungry" (or "thirsty", "sleepy"), once.
 9. **Feeding.** "Food" with "This cat" takes 15 cash and adds 40 food to the picked cat; with "All cats" it takes 15 cash per cat. "Treat" takes 1 gem and fills food and water and adds 15 happiness. Without enough money nothing is bought and the panel shows "Not enough cash" (or "Not enough gems").
 10. **Sleep.** A cat whose sleep reaches 0 lies down and sleeps by itself; it wakes by itself when rested (about 4 hours). "Wake" wakes it at once. The mode button "Sleep" still puts a cat to sleep by hand.
-11. **Play costs and pays.** When two cats greet, play, chase, pounce or steal, or when the user drags or clicks a cat, the cats lose a little food, water and sleep and gain happiness (at most once a minute per cat). Cats still react to everything as they do today. The user can only drag or click Cat 1, and only while it is in Follow mode; the other cats earn this happiness through the yarn ball (grab or swat it) and through playing with each other. A cat set to Roam or Sleep ignores clicks, as today.
+11. **Play costs and pays.** When two cats greet, play, chase, pounce or steal, or when the user drags or clicks a cat, the cats lose a little food, water and sleep and gain happiness (at most once a minute per cat). Cats still react to everything as they do today. While Cat 1 is in Follow mode, a click or drag anywhere on the desktop counts (the cat follows the cursor, so any click is a poke for it; a click on a pickup does not); the other cats earn this happiness through the yarn ball (grab or swat it) and through playing with each other. A cat set to Roam or Sleep ignores clicks, as today.
 12. **Starving.** A cat at 0 food or 0 water gets unhappy fast and walks slower. It does not die or get sick; feeding it brings it back.
 13. **Kittens.** Rarely, a happy, fed, awake male and female have a kitten. A toast says "A kitten was born!" and a smaller third cat appears, looking like the father, the mother, or a mix of both colours. It grows to full size over 24 hours and is then a grown cat. Failed tries show nothing.
 14. **App closed.** While the app is closed the cats count as asleep, for at most 8 hours: they get a little hungrier and thirstier and more rested. No pickups fall and no kittens are born while it is closed.
@@ -51,7 +51,7 @@ Plan: `plans/story-mode/README.md`; contract (every message, type and save rule 
 
 ## Numbers
 
-All Story numbers are provisional (own estimate, no source found) unless marked as the user's; each lives in one file, `rust/src/story/balance.rs`, so tuning is a one-file change.
+All Story numbers are provisional (own estimate, no source found) unless marked as the user's; each lives in one file, `rust/story-model/src/balance.rs`, so tuning is a one-file change.
 
 - Needs are 0 to 100. Food -8 per hour awake, -3 asleep; water -12 awake, -4 asleep; sleep -10 awake, +25 asleep. Provisional (own estimate: food empty in 12.5 h, water in 8.3 h, a full rest in 4 h).
 - Happiness moves 8 points per hour toward 0.35 x food + 0.35 x water + 0.30 x sleep; at 0 food or water it falls 25 per hour and the cat walks at 0.6 speed. Provisional (own estimate).

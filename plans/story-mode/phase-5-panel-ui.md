@@ -26,7 +26,7 @@ story: {
   cash: n, gems: n,
   prices: { food: n, water: n, treat: n },         // cash, cash, gems
   cats: [{ label, sex: "male"|"female", type, colour, kitten: bool, grownPct: n,
-           needs: { food, water, sleep, happiness }, asleep: bool,
+           needs: { food, water, sleep, happiness }, asleep: bool /* effective sleep: asleep or manual Sleep */,
            mode: "follow"|"roam"|"sleep" }],          // the user's mode (cat 0: StoryCat.user_mode)
   types: [{ id, label }], colours: [{ id, label, swatch }],   // from story-parts.json, for onboarding
   notice: string|null

@@ -32,12 +32,13 @@ turn a coat spec (contract C4) into a coat the existing cat drawing uses unchang
    (Calico type + Black colour: fur pixel at the body centre equals the black palette fur within 2/255; patches
    still drawn).
    2b. Fallible validation. `Col::parse` (`coat.rs:25-42`) and `Coat::from_json` (:103) panic on bad input (right for
-   our own data, wrong for a save file). Add `Col::try_parse(&str) -> Result<Col, String>` (the existing `parse` stays
-   and calls it) and, in `register_spec`, check before parsing: the base exists in `coats.json`, every palette value
+   our own data, wrong for a save file). Add `Col::try_parse(&str) -> Result<Col, String>` (checks `is_ascii`, hex lengths and at least 3 numbers before any
+   slice or index; the existing `parse` stays and calls it) and, in `register_spec`, check before parsing: the base exists in `coats.json`, every palette value
    is `null` or a string that `try_parse` accepts, and the merged object still has every colour `from_json` requires
    (`req`, :104). Any failure returns `Err` with the reason; nothing is registered or panics.
    Check: `cargo test --manifest-path rust/Cargo.toml -p cat-engine --test story_render spec_bad_input_refused`
-   (unknown base, `"#12"`, `"banana"`, a number, and a `null` on a required field each return `Err` without a panic;
+   (unknown base, `"#12"`, `"banana"`, `"#ééé"` and `"#é12345"` (non-ASCII), `"rgb(1)"`, `"rgba(1,2)"`, a number, and a `null` on a
+   required field each return `Err` without a panic;
    a `null` on `shadeTop` registers, and the coat has no shade).
 3. Extents: a pickup at the largest scale (global size 3.2) draws no pixel outside its dirty box.
    Check: `cargo test --manifest-path rust/Cargo.toml -p cat-engine --test story_render pickup_in_box`

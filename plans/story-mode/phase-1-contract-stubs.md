@@ -3,8 +3,8 @@
 Lane: serial
 Depends-on: none
 AI wall-clock: 2.5 h
-Owns: `rust/src/config.rs`, `rust/src/main.rs`, `rust/src/assets.rs`, `www/pet-app.js`, `rust/cat-engine/src/behaviour/app.rs`, `rust/cat-engine/src/behaviour/host.rs`, `rust/cat-engine/src/behaviour/rng.rs`, `rust/cat-engine/src/contract.rs`, `rust/cat-engine/src/lib.rs`, `rust/cat-engine/src/world.rs`, `rust/cat-engine/src/render/mod.rs`, `rust/cat-engine/src/render/dlist.rs`, `rust/cat-engine/src/render/gpu.rs`, `rust/cat-engine/src/render/coat.rs`, `rust/overlay-native/src/engine.rs`, `rust/overlay-native/src/protocol.rs`, `rust/overlay-native/tests/protocol_test.rs`
-Creates: `rust/src/story/mod.rs`, `rust/cat-engine/src/behaviour/story.rs`, `rust/cat-engine/assets/story-parts.json`, `rust/cat-engine/tests/fixtures/story-protocol.jsonl`, `rust/cat-engine/tests/many_cats.rs`, `rust/tests/accept-phase1.sh`
+Owns: `rust/Cargo.toml`, `rust/Cargo.lock`, `rust/src/config.rs`, `rust/src/main.rs`, `rust/src/assets.rs`, `www/pet-app.js`, `rust/cat-engine/src/behaviour/app.rs`, `rust/cat-engine/src/behaviour/host.rs`, `rust/cat-engine/src/behaviour/rng.rs`, `rust/cat-engine/src/contract.rs`, `rust/cat-engine/src/lib.rs`, `rust/cat-engine/src/world.rs`, `rust/cat-engine/src/render/mod.rs`, `rust/cat-engine/src/render/dlist.rs`, `rust/cat-engine/src/render/gpu.rs`, `rust/cat-engine/src/render/coat.rs`, `rust/overlay-native/src/engine.rs`, `rust/overlay-native/src/protocol.rs`, `rust/overlay-native/tests/protocol_test.rs`
+Creates: `rust/story-model/Cargo.toml`, `rust/story-model/src/lib.rs`, `rust/cat-engine/src/behaviour/story.rs`, `rust/cat-engine/assets/story-parts.json`, `rust/cat-engine/tests/fixtures/story-protocol.jsonl`, `rust/cat-engine/tests/many_cats.rs`, `rust/tests/accept-phase1.sh`
 Accept: `bash rust/tests/accept-phase1.sh`
 AX: n/a because the script is a test wrapper only
 
@@ -16,7 +16,7 @@ existing test is green, and the only visible change is that more than 8 cats wor
 
 Shared files are touched here first and then by exactly one later phase each (sequenced, never in parallel):
 `main.rs` -> phase 6; `behaviour/host.rs`, `behaviour/story.rs` -> phase 3; `render/{mod,dlist,gpu,coat}.rs` -> phase
-4; `rust/src/story/mod.rs` -> phase 2. `world.rs`, `lib.rs`, `contract.rs` and `overlay-native/src/engine.rs` are touched only here.
+4; `rust/story-model/src/lib.rs` -> phase 2. `world.rs`, `lib.rs`, `contract.rs` and `overlay-native/src/engine.rs` are touched only here.
 
 ## Steps and checks
 
@@ -31,9 +31,8 @@ Shared files are touched here first and then by exactly one later phase each (se
    Check: `cargo test --manifest-path rust/Cargo.toml -p cat-engine --test many_cats`
 2. Setting. `Settings.game_mode: String` (`gameMode`: `"sandbox"` default, or `"story"`) with
    `skip_serializing_if = "is_sandbox"`, so a Sandbox user's `settings.json` gains no key; validated in `apply_patch`
-   (an unknown value is ignored with a log line). `ExtraCat` and `ExtraCatRepr::Full` gain `spec: Option<Value>` and
-   `speed: Option<f64>` (`serde(default)`, `skip_serializing_if = "Option::is_none"`), carried by `From` and kept by
-   `validated()`.
+   (an unknown value is ignored with a log line). `ExtraCat` is NOT extended: Story cats reach the engine through
+   `story::proto` (phase 2), never through `Settings`, so `spec` / `speed` exist only in the protocol (C2).
    Check: `cargo test --manifest-path rust/Cargo.toml -p cat_cursor_pet config::tests::sandbox_settings_roundtrip`
    (new `#[cfg(test)] mod tests` in config.rs: a file written by today's `save_settings` loads and saves to the same
    bytes; a `gameMode: "story"` file keeps the key).
@@ -50,13 +49,17 @@ Shared files are touched here first and then by exactly one later phase each (se
    `crate::behaviour::story::frame_items(self, &mut items)` to a stub in the new `behaviour/story.rs` that pushes
    nothing, so the engine lane never edits `world.rs`.
    Check: `cargo test --manifest-path rust/Cargo.toml -p cat-engine --test contract_test`
-5. Main-side types. `rust/src/story/mod.rs` with the C3 types, serde derives and the public signatures of phase 2
-   with `unimplemented!("phase 2")` bodies; `mod story;` added to `main.rs`. The RNG is shared source, not a new
-   dependency: `#[path = "../../cat-engine/src/behaviour/rng.rs"] mod rng;` inside `story/mod.rs` (D3).
-   Check: `cargo build --manifest-path rust/Cargo.toml -p cat_cursor_pet`
+5. Main-side types in a new library crate, `rust/story-model` (package `story-model`, lib `story_model`; deps only
+   `serde` and `serde_json`; added to the `rust/Cargo.toml` workspace `members`, not `default-members`; main gets
+   `story-model = { path = "story-model" }`, so no `mod story;`). It has no GUI dependency, so CI tests it without
+   the tao/wry/tray-icon libraries the main crate needs (phase 6 step 7). `lib.rs` holds the C3 types, serde derives
+   and the public signatures of phase 2 with `unimplemented!("phase 2")` bodies. The RNG is shared source, not a new
+   dependency: `#[path = "../../cat-engine/src/behaviour/rng.rs"] mod rng;` inside `lib.rs` (D3).
+   Check: `cargo build --manifest-path rust/Cargo.toml -p story-model -p cat_cursor_pet && ! cargo tree --manifest-path rust/Cargo.toml -p story-model | grep -qE 'tao|wry|tray-icon|cat-engine'`
 6. Data. `story-parts.json` (the 10 types of C4, the de-duplicated colours with labels, the 7 colour field names),
    made once from `coats.json` with `jq`; the fixture `story-protocol.jsonl` (C2, every message at least once). Phase
-   3's `story_engine.rs` and phase 2's `story/tests.rs` read the fixture.
+   3's `story_engine.rs` and phase 2's `story-model/src/tests.rs` read the fixture, and `story-parts.json` is read by the model with `include_str!`
+   (`../../cat-engine/assets/story-parts.json`: a data path, no `cat-engine` dependency).
    Check: `jq -e .types rust/cat-engine/assets/story-parts.json`
 7. Panel shim. `assets.rs` `panelAPI` gains `storyAction(op, args)` posting `{t:'story', op, args}` (same pattern as
    `updateConfig`, assets.rs:66). main.rs ignores unknown `t` today, so this is inert until phase 6.

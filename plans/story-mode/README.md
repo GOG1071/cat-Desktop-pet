@@ -37,8 +37,9 @@ Contract: `contract.md` (protocol C2, types C3, coat spec C4, availability C5, s
 - Clickable object: yarn. The engine emits `{"t":"yarn",balls}` (`behaviour/host.rs:74-86`, gated on
   `yarn_enabled` at :56); main clears the circles when yarn is off (`main.rs:882`, :577) and otherwise sends the
   Wayland input shape (`y` line) and desktop hitboxes (`main.rs:870-900`). On Linux native the helper window gets the
-  press itself and forwards `d:btn,x,y,2` (`overlay-native/src/protocol.rs:104`); the press-withholding hook is the
-  Windows/macOS path (`input_hook.rs:112,132,369,389`). `fast_down` (`host.rs:501-545`) picks yarn only when
+  press itself and forwards `d:btn,x,y,2` (`overlay-native/src/protocol.rs:104`); the evdev hook also sees the press and
+  withholds it when `is_on_yarn` (fed by `set_yarn_hitboxes`) says so (`input_hook.rs:709-716`; Windows/macOS
+  `:112,132,369,389`). `fast_down` (`host.rs:501-545`) picks yarn only when
   `yarn_enabled` (:512, :519), else falls through to a cat press. Tested by
   `rust/overlay-native/tests/fixtures/yarn-click.sh` under headless Sway (`rust/overlay-native/tests/accept-host.sh:35-36`,
   local only).
@@ -59,7 +60,7 @@ Contract: `contract.md` (protocol C2, types C3, coat spec C4, availability C5, s
 
 ## Design
 
-- **Rules in main, drawing in the engine (D2).** `rust/src/story/` is a pure model: `step(dt)`, `on_event`,
+- **Rules in main, drawing in the engine (D2).** `rust/story-model/src/` is a pure model: `step(dt)`, `on_event`,
   `buy_and_feed`, `onboard`, `wake`, `resume(now)`, plus the protocol codec; it returns `StoryOut` actions. Glue
   (`story_wire.rs`) owns the clock, the save cadence and the IPC. The engine shows pickups, runs the catching cat,
   draws custom coats and reports `pickup` and `act` events. The rules then exist once for every desktop platform,
@@ -74,7 +75,7 @@ Contract: `contract.md` (protocol C2, types C3, coat spec C4, availability C5, s
   `caps:["story"]` (C5). Windows, macOS, the WebKit/GTK3 fallbacks and X11 show Story disabled with a reason;
   nothing half-works. The later JS/Android port only has to draw pickups, report events and add the cap.
 
-## Balance (the design record; phase 2 copies each number once into `rust/src/story/balance.rs`)
+## Balance (the design record; phase 2 copies each number once into `rust/story-model/src/balance.rs`)
 
 All needs are 0-100. Times are wall-clock while the app runs unless stated.
 
@@ -144,11 +145,11 @@ above.
 
 - Blocked by: nothing; phase 1 starts at once.
 - Critical path: 1 -> 3 -> 6 -> 7. Lanes 2, 4, 5 finish inside lane 3's 5 h.
-- Blocks: the later, separately planned "Story on the JS engine and Android" step (it reuses `rust/src/story/` and
+- Blocks: the later, separately planned "Story on the JS engine and Android" step (it reuses `rust/story-model/src/` and
   contract C2; it only has to draw pickups, report events and send `caps:["story"]`).
 - Sequenced shared files (never touched by two parallel lanes): phase 1 touches `main.rs`, `behaviour/host.rs`,
-  `render/{mod,dlist,gpu,coat}.rs` and `rust/src/story/mod.rs` first; afterwards `main.rs` belongs to phase 6 only,
-  `behaviour/` to phase 3, `render/` to phase 4, `rust/src/story/` to phase 2. `world.rs`, `lib.rs`, `contract.rs`
+  `render/{mod,dlist,gpu,coat}.rs` and `rust/story-model/src/lib.rs` first; afterwards `main.rs` belongs to phase 6 only,
+  `behaviour/` to phase 3, `render/` to phase 4, `rust/story-model/src/` to phase 2. `world.rs`, `lib.rs`, `contract.rs`
   are phase 1 only.
 
 ## Human steps (do first)
@@ -169,7 +170,7 @@ Facts: lanes=4 new-rows=4
 
 | Lane | Verifier | Concurrent? |
 |------|----------|-------------|
-| model | `bash rust/tests/accept-story-model.sh` (`cargo test -p cat_cursor_pet story::`) | yes, CPU only |
+| model | `bash rust/tests/accept-story-model.sh` (`cargo test -p story-model`) | yes, CPU only |
 | engine | `bash rust/cat-engine/tests/story_engine_accept.sh` (`story_engine` + `behaviour_trace`) | yes, CPU only |
 | render | `bash rust/cat-engine/tests/story_render_accept.sh` (`story_render` + `render_golden` + `render_extents`) | yes, CPU only |
 | panel | `bun tools/story/panel-check.mjs` (stub DOM, fixtures) | yes |
@@ -190,9 +191,9 @@ Test: rust/overlay-native/tests/protocol_test.rs
 | # | Decision | Taken |
 |---|---|---|
 | D1 | Platforms | Linux native renderer only for the on-screen parts; Story offered only when the latest ready line has `caps:["story"]` (C5); elsewhere disabled with a reason (user decision 1) |
-| D2 | Simulation owner | Main process `rust/src/story/`: pure, seeded model and protocol codec, no clock reads; engine draws and reports; `story_wire.rs` is the only glue |
-| D3 | RNG | mulberry32 shared as SOURCE: `#[path]` include of `cat-engine/src/behaviour/rng.rs` plus a `state()` getter; no new crate, and `rust/src` keeps no `cat-engine` dependency (Windows/macOS build size) |
-| D4 | Save | `<data_dir>/story.json`, `version: 1`, tmp + `sync_all` + rename; corrupt or newer = error shown, never overwritten; Reset deletes it (a corrupt one is renamed `story.json.corrupt-<ms>`); `settings.json` untouched (C6) |
+| D2 | Simulation owner | Library crate `rust/story-model` (used by main, no GUI deps so CI can test it): pure, seeded model and protocol codec, no clock reads; engine draws and reports; `story_wire.rs` is the only glue |
+| D3 | RNG | mulberry32 shared as SOURCE: `#[path]` include of `cat-engine/src/behaviour/rng.rs` plus a `state()` getter; no new crate, and `rust/story-model` and `rust/src` keep no `cat-engine` dependency (Windows/macOS build size) |
+| D4 | Save | `<data_dir>/story.json`, `version: 1`, tmp + `sync_all` + rename; corrupt or newer = error shown, never overwritten; Reset deletes it (a corrupt one is renamed `story.json.corrupt-<ms>`); no Story data in `settings.json`, only the `gameMode` key (C6) |
 | D5 | Sandbox safety | Every engine addition behind `config.story`; no new RNG draw when off; `behaviour_trace` green without re-recording; `gameMode` omitted from `settings.json` while `sandbox` |
 | D6 | Coat spec | type = base coat key for everything but 7 palette fields; colour = those 7 fields inline; engine merges JSON and reuses `Coat::from_json`; registry key `spec:<fnv16>` (C4). `coat_key_for_spec` lives in `lib.rs` (data, not drawing) so behaviour never calls render code directly |
 | D7 | Pity scope | One global counter, saved; reset on success (simplest; with two starters it equals per pair) |
@@ -207,7 +208,7 @@ never wait on it.
 
 ## Tree
 
-Merge-up tree (trigger printed `"tree":true`, 7 leaves / 35 files; preflight ok; `tree-check` PASS on all five
+Merge-up tree (trigger printed `"tree":true`, 7 leaves / 45 files (re-run after the story-model crate change); preflight ok; `tree-check` PASS on all five
 nodes): `tree/0-root.md` does phases 1, 6 and 7 and the PR; leaves `tree/1-model.md` (phase 2), `tree/2-engine.md`
 (3), `tree/3-render.md` (4), `tree/4-panel.md` (5). Each leaf is routed with two `allowed_files` entries (a folder
 glob and its test glob).

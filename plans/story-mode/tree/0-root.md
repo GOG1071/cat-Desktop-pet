@@ -20,6 +20,9 @@ the four leaves plus the root's own phases.
   "allowed_files": [
     "plans/story-mode/**",
     "rust/src/**",
+    "rust/story-model/**",
+    "rust/Cargo.toml",
+    "rust/Cargo.lock",
     "rust/tests/**",
     "rust/cat-engine/**",
     "rust/overlay-native/**",
@@ -40,14 +43,14 @@ the four leaves plus the root's own phases.
   "interface": {
     "provides": [
       { "path": "plans/story-mode/contract.md", "export": "C1-C6 rev 1" },
-      { "path": "rust/src/story/mod.rs", "export": "Story StoryCat Needs CoatSpec Pickup StoryEvent StoryOut" },
+      { "path": "rust/story-model/src/lib.rs", "export": "Story StoryCat Needs CoatSpec Pickup StoryEvent StoryOut" },
       { "path": "rust/cat-engine/src/contract.rs", "export": "Item::Pickup PickupView PickupKind" }
     ],
     "consumes": []
   },
   "decisions_made": [
     "D1 Story offered only with the story cap from the native helper",
-    "D2 rules in rust/src/story, engine draws and reports",
+    "D2 rules in the rust/story-model crate, engine draws and reports",
     "D3 mulberry32 shared as source via a path include",
     "D4 story.json versioned, atomic, never overwritten on error",
     "D5 engine Story code gated by config.story, traces unchanged",

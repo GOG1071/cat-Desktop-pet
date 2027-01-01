@@ -4,13 +4,13 @@ Owner: plan author; phase 1 writes the stubs, lanes 2-5 code against them and ne
 change stops and reports it (README § Decision register).
 Test: `rust/overlay-native/tests/protocol_test.rs` (ready line with caps) plus the shared fixture
 `rust/cat-engine/tests/fixtures/story-protocol.jsonl`, read by both `rust/cat-engine/tests/story_engine.rs` (engine
-side) and `rust/src/story/tests.rs` (main side). A shape change that is not made in the fixture fails one of them.
+side) and `rust/story-model/src/tests.rs` (main side). A shape change that is not made in the fixture fails one of them.
 
 ## C1. Where things live
 
 | Part | Crate / file | Notes |
 |---|---|---|
-| Rules, balance, save, protocol codec | `rust/src/story/` (main process, all desktop platforms) | pure model, seeded, no clock reads |
+| Rules, balance, save, protocol codec | `rust/story-model/` (lib crate `story-model`, no GUI deps, used by main; all desktop platforms) | pure model, seeded, no clock reads |
 | Glue (clock, save cadence, IPC) | `rust/src/story_wire.rs` | no rules |
 | On-screen parts | `rust/cat-engine` (behaviour + render), drawn by `rust/overlay-native` | Linux native renderer only (D1) |
 | Panel UI | `electron/panel.html` (loaded by the Rust app via `rust/src/assets.rs`) | one page for every platform |
@@ -52,7 +52,7 @@ No new `Cmd` variant: everything rides the existing `c <json>` and `a <json>` en
   `{"t":"pickup","id":<u32>,"ev":"expired"}`: at most one per spawned id. None is sent for a cleared pickup or one
   lost in a helper restart; the model drops those itself (`clear`, `on_overlay_restart`, 60 s timeout) and ignores
   any duplicate or unknown id.
-- `{"t":"act","kind":"greet|play|chase|pounce|steal|nap|drag|poke","cats":[<i>,...]}`: one per social act at its
+- `{"t":"act","kind":"greet|play|chase|pounce|steal|nap|drag|poke","cats":[<i>,...]}` (`<i>` is the pet INDEX: the engine maps its internal pet ids with `pidx`, phase 3 step 5): one per social act at its
   start (`social.rs` `add_act`) and per user grab (`drag`) or click reaction (`poke`) on a cat. Only while
   `"story": true`. The engine hands them to the host in `StepOut.story_out` (phase 1 step 8); the host writes them.
   User sources are cat 0 in Follow (press = `poke`, drag = `drag`) and yarn play on any cat (swat = `poke`, grab =
@@ -65,8 +65,10 @@ No new `Cmd` variant: everything rides the existing `c <json>` and `a <json>` en
 
 Main sends the input shape with the `y` line (`overlay.rs:109-114`); the helper window receives the press itself and
 forwards `d:btn,x,y,2` (`overlay-native/src/protocol.rs:104`) to `fast_down`, which hit-tests pickups before yarn and
-before any cat press. The press-withholding hook (`input_hook.rs:112,132` Windows, `:369,389` macOS) is not on this
-path.
+before any cat press. The evdev hook in the main process (`rust/src/input_hook.rs:709-716`) sees the same press: when
+`is_on_yarn(x, y)` is true it sets `YARN_PRESS` instead of emitting `MouseDown`, and `is_on_yarn` is fed by
+`set_yarn_hitboxes`. Phase 6 step 4 therefore adds the pickup circles to `set_yarn_hitboxes` as well as the `y` shape,
+so the hook cannot poke a cat through a pickup. (Windows and macOS withhold the same way: `:112,132`, `:369,389`.)
 
 ### Fixture
 
@@ -75,11 +77,11 @@ covering every message above at least once. Engine test: feeds the `in` lines to
 and checks each emitted line parses to one of the `out` shapes. Main test: `story::proto` encodes the same commands
 byte-equal to the `in` lines and decodes every `out` line into `StoryEvent`.
 
-## C3. Main-side types (`rust/src/story/mod.rs`, written by phase 1 as stubs)
+## C3. Main-side types (`rust/story-model/src/lib.rs`, written by phase 1 as stubs)
 
 ```
 Sex { Male, Female }
-CoatSpec { base: String, palette: BTreeMap<String, String> }        // serde camelCase, as in C2
+CoatSpec { base: String, palette: BTreeMap<String, Option<String>> } // serde camelCase, as in C2; None = null
 Needs { food: f32, water: f32, sleep: f32, happiness: f32 }         // 0..=100
 StoryCat { sex, type_id: String, colour: ColourRef, spec: CoatSpec, needs, asleep: bool, user_mode: String,
            born_unix_ms: i64, starter: bool, last_interaction_ms: i64, wake_grace_until_ms: i64 }
@@ -134,6 +136,6 @@ Android (separate app, `android/native`) gets no Story UI.
 
 `<data_dir>/story.json` (same folder as `settings.json`, `config.rs:253-297`). Pretty JSON of `Story` minus `live`,
 `"version": 1`. Write = `story.json.tmp` + `sync_all` + rename. Skipped under `--multi` and `--story-speed` like
-settings. Reset data deletes `story.json` and `story.json.tmp`; `settings.json` and the Sandbox cats are untouched. A
+settings. Reset data deletes `story.json` and `story.json.tmp`; the Sandbox cats and every other setting in `settings.json` are untouched. Story data never goes into `settings.json`; the only Story key there is `gameMode`, written on a mode switch and omitted while `sandbox`. A
 file that fails to parse, or has `version > 1`, is an error shown in the panel with its path and is never overwritten;
 Reset data on that state renames it to `story.json.corrupt-<unix ms>` (kept for a bug report) instead of deleting it.
