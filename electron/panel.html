@@ -191,6 +191,32 @@
     border-color: rgba(200, 35, 51, 0.25);
   }
   button.danger:hover { background: #fdecee; }
+
+  [hidden] { display: none !important; }
+  .footer { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .gm-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex-shrink: 0; }
+  .gm-row .pill { border-radius: 16px; padding: 8px 4px; font-size: 12.5px; }
+  .gm-row .pill:disabled { background: #eee; color: #999; }
+  .note { font-size: 11px; color: #a05a00; flex-shrink: 0; }
+  .counters { display: flex; gap: 16px; font-weight: 700; font-size: 13px; flex-shrink: 0; align-items: center; }
+  .counters .ico { display: inline-block; width: 12px; height: 12px; margin-right: 5px; vertical-align: -1px; }
+  .ico.cash { border-radius: 50%; background: #f2c230; border: 1px solid #c99400; }
+  .ico.gem { background: #4aa8f0; border: 1px solid #2e7bea; transform: rotate(45deg) scale(0.8); }
+  .bar-row { display: grid; grid-template-columns: 70px 1fr 34px; gap: 6px; align-items: center; margin-bottom: 4px; }
+  .bar { height: 12px; background: #eee; border-radius: 3px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; }
+  .bar-row .val { text-align: right; font-weight: 700; }
+  .shop-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-bottom: 5px; }
+  .shop-row .pill { padding: 6px 8px; }
+  .story-msg { font-size: 11.5px; color: #a05a00; min-height: 1.35em; }
+  .onb-card { background: #f7f7f7; border: 1px solid rgba(0,0,0,0.18); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .onb-card .mon-row span { min-width: 44px; }
+  .swatch { display: inline-block; width: 18px; height: 18px; border: 1px solid #666; flex: none; }
+  button.go { background: #2e7d32; border-color: #2e7d32; color: #fff; }
+  button.go:hover { background: #276b2b; }
+  .confirm-box { background: #fff4d6; border: 1px solid #d9a400; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .confirm-box.del { background: #fdecea; border-color: #c62828; }
+  .confirm-box .grid-2 { gap: 8px; }
 </style>
 </head>
 <body>
@@ -202,13 +228,65 @@
     </div>
     <button class="close-btn" id="btn-close" title="Close">✕</button>
   </div>
+  <div class="gm-row" id="gm-row">
+    <button class="pill" id="btn-gm-sandbox">Sandbox</button>
+    <button class="pill" id="btn-gm-story">Story</button>
+  </div>
+  <div class="note" id="story-reason" hidden></div>
+  <div class="counters" id="story-counters" hidden>
+    <span><i class="ico cash"></i><span id="story-cash">Cash 0</span></span>
+    <span><i class="ico gem"></i><span id="story-gems">Gems 0</span></span>
+  </div>
   <div class="cat-tabs" id="cat-tabs" hidden>
     <button class="pill" id="btn-cat-prev" title="Previous cat">‹</button>
     <select id="sel-cat" title="Which cat Mode, Breed and Size change"></select>
     <button class="pill" id="btn-cat-next" title="Next cat">›</button>
   </div>
+  <div class="note" id="cat-warn" hidden></div>
 
   <div class="scroll">
+  <div id="story-error" hidden>
+    <div class="story-msg" id="story-error-text"></div>
+  </div>
+
+  <div id="story-onboard" hidden>
+    <div id="onb-cards" style="display:flex;flex-direction:column;gap:8px">
+      <div class="onb-card">
+        <div class="sec-title">Cat 1</div>
+        <div class="mon-row"><span>Type</span><select id="onb-type-0"></select></div>
+        <div class="mon-row"><span>Colour</span><i class="swatch" id="onb-sw-0"></i><select id="onb-col-0"></select></div>
+        <div class="grid-2"><button class="pill" id="onb-male-0">Male</button><button class="pill" id="onb-female-0">Female</button></div>
+      </div>
+      <div class="onb-card">
+        <div class="sec-title">Cat 2</div>
+        <div class="mon-row"><span>Type</span><select id="onb-type-1"></select></div>
+        <div class="mon-row"><span>Colour</span><i class="swatch" id="onb-sw-1"></i><select id="onb-col-1"></select></div>
+        <div class="grid-2"><button class="pill" id="onb-male-1">Male</button><button class="pill" id="onb-female-1">Female</button></div>
+      </div>
+    </div>
+    <div style="margin-top:8px">
+      <button class="pill go" id="onb-confirm" style="width:100%;padding:9px 4px">Confirm</button>
+      <div class="confirm-box" id="onb-confirm-box" hidden>
+        <div>These can't be changed later unless you reset story data. Start?</div>
+        <div class="grid-2"><button class="pill go" id="onb-start">Start</button><button class="pill" id="onb-back">Back</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="story-play" hidden>
+    <div class="sec-title">Needs</div>
+    <div class="bar-row"><span id="need-food-l">Food</span><div class="bar"><i id="need-food" style="background:#8bc34a"></i></div><span class="val" id="need-food-v"></span></div>
+    <div class="bar-row"><span id="need-water-l">Water</span><div class="bar"><i id="need-water" style="background:#4aa8f0"></i></div><span class="val" id="need-water-v"></span></div>
+    <div class="bar-row"><span id="need-sleep-l">Sleep</span><div class="bar"><i id="need-sleep" style="background:#9575cd"></i></div><span class="val" id="need-sleep-v"></span></div>
+    <div class="bar-row"><span id="need-happiness-l">Happiness</span><div class="bar"><i id="need-happiness" style="background:#f48fb1"></i></div><span class="val" id="need-happiness-v"></span></div>
+    <div class="sec-title" style="margin-top:8px">Shop</div>
+    <div class="shop-row"><button class="pill" id="buy-food">Food</button><button class="pill" id="tgt-food">This cat</button></div>
+    <div class="shop-row"><button class="pill" id="buy-water">Water</button><button class="pill" id="tgt-water">This cat</button></div>
+    <div class="shop-row"><button class="pill" id="buy-treat">Treat</button><button class="pill" id="tgt-treat">This cat</button></div>
+    <button class="pill" id="btn-wake" style="width:100%;margin-top:4px" hidden>Wake</button>
+    <div class="story-msg" id="story-notice" hidden></div>
+  </div>
+
   <div>
     <div class="sec-title" id="hk-title">Quick actions (Ctrl + 1..9)</div>
     <div class="grid-3">
@@ -224,7 +302,7 @@
     </div>
   </div>
 
-  <div>
+  <div id="sec-mode">
     <div class="sec-title">Mode</div>
     <div class="grid-3">
       <button class="pill" data-mode="follow">Follow</button>
@@ -233,7 +311,7 @@
     </div>
   </div>
 
-  <div>
+  <div id="sec-coats">
     <div class="sec-title">3D breeds (14)</div>
     <div class="grid-3" style="gap:4px;margin-bottom:7px">
       <button class="coat" data-coat="kitsune" style="background:linear-gradient(135deg,#fffdf8 52%,#e0443e 100%);color:#4a1114">Kitsune</button>
@@ -264,7 +342,7 @@
     </div>
   </div>
 
-  <div>
+  <div id="sec-scale">
     <div class="sec-title">Size</div>
     <div class="grid-6">
       <button class="pill" data-scale="0.65">65%</button>
@@ -324,13 +402,21 @@
     <select id="sel-mon"></select>
   </div>
 
-  <div class="mon-row">
+  <div class="mon-row" id="row-kind">
     <span>Pet type:</span>
     <select id="sel-kind"><option value="cat">Cat</option><option value="vrm">VRM (4-leg crawl)</option></select>
   </div>
   <div class="mon-row" id="row-vrm">
     <span>Model VRM:</span>
     <select id="sel-vrm"></select>
+  </div>
+
+  <div id="story-reset" hidden>
+    <button class="pill danger" id="btn-reset" style="width:100%;padding:8px 4px">Reset data</button>
+    <div class="confirm-box del" id="reset-box" hidden>
+      <div>Delete all story progress (cats, cash, gems)? Sandbox is not affected.</div>
+      <div class="grid-2"><button class="pill danger" id="reset-delete">Delete</button><button class="pill" id="reset-cancel">Cancel</button></div>
+    </div>
   </div>
   </div>
 
@@ -349,15 +435,48 @@
   // 0 = the main cat; n = settings.extraCats[n - 1]. Mode, Breed and Size apply to the picked cat.
   let selCat = 0;
   let lastState = null;
+  // Story UI state (the panel never computes a rule: prices, costs and refusals come from main's state).
+  let storyOn = false;      // Story mode is the active, available mode
+  let storyPlay = false;    // ... and onboarded with a readable save
+  let onbBuilt = false, onbConfirm = false, resetAsk = false;
+  const draft = [{ type: '', colour: '', sex: 'male' }, { type: '', colour: '', sex: 'female' }];
+  const tgt = { food: 'this', water: 'this', treat: 'this' };
+  const NEEDS = ['food', 'water', 'sleep', 'happiness'];
   const coatLabel = (k) => { const b = document.querySelector(`[data-coat="${k}"]`); return b ? b.textContent : k; };
   function setForCat(field, value) {
+    if (storyOn) {
+      if (field === 'mode') window.panelAPI.storyAction('mode', { cat: selCat, mode: value });
+      return;
+    }
     const list = ((lastState && lastState.settings.extraCats) || []).map((c) => Object.assign({}, c));
     if (selCat === 0 || !list[selCat - 1]) { window.panelAPI.updateConfig({ [field]: value }); return; }
     list[selCat - 1][field] = value;
     window.panelAPI.updateConfig({ extraCats: list });
   }
 
+  const sexSign = (c) => (c.sex === 'female' ? '♀' : '♂');
+  function renderStoryTabs(cats) {
+    if (selCat >= cats.length) selCat = 0;
+    $('cat-tabs').hidden = cats.length === 0;
+    const sel = $('sel-cat');
+    sel.innerHTML = '';
+    cats.forEach((c, i) => {
+      const o = document.createElement('option');
+      o.value = String(i);
+      o.textContent = `${c.label} ${sexSign(c)}` + (c.kitten ? ` (kitten, ${c.grownPct}%)` : '');
+      sel.appendChild(o);
+    });
+    sel.value = String(selCat);
+    return cats[selCat] || { mode: 'follow' };
+  }
+
   function renderTabs(s) {
+    if (storyOn) {
+      if (storyPlay) return renderStoryTabs(lastState.story.cats || []);
+      selCat = 0;
+      $('cat-tabs').hidden = true;
+      return { coat: s.coat, mode: s.mode, scale: s.scale };
+    }
     const extras = s.extraCats || [];
     if (selCat > extras.length) selCat = 0;
     const box = $('cat-tabs');
@@ -382,12 +501,18 @@
     if (st.version) $('upd-ver').textContent = 'Version ' + st.version;
     syncing = true;
     const s = st.settings;
+    const story = st.story || {};
+    storyOn = s.gameMode === 'story' && story.available === true;
+    storyPlay = storyOn && !story.error && story.onboarded === true;
+    if (!storyOn) { onbConfirm = false; resetAsk = false; }
     const picked = renderTabs(s);
+    renderStory(st, story);
     $('dot').className = 'dot' + (s.visible ? '' : ' off');
     const extras = (s.extraCats || []).length;
     $('btn-clear-extra').disabled = extras === 0;
     $('btn-clear-extra').textContent = extras ? `Remove ${extras} extra` : 'No extras';
-    const modeTxt = s.mode === 'roam' ? 'Roaming' : s.mode === 'sleep' ? 'Sleeping Zzz' : 'Following cursor';
+    const mode0 = storyPlay ? ((story.cats || [])[0] || {}).mode : s.mode;
+    const modeTxt = mode0 === 'roam' ? 'Roaming' : mode0 === 'sleep' ? 'Sleeping Zzz' : 'Following cursor';
     $('status-text').textContent = s.visible ? `Cat — ${modeTxt}` : 'Cat is hidden';
 
     const mod = s.hotkeyModifier === 'ctrl_alt' ? 'Ctrl + Alt' : 'Ctrl';
@@ -436,8 +561,108 @@
     syncing = false;
   }
 
+  function fillSelect(sel, items, value) {
+    sel.innerHTML = '';
+    items.forEach((it) => { const o = document.createElement('option'); o.value = it.id; o.textContent = it.label; sel.appendChild(o); });
+    sel.value = value;
+  }
+  function refreshOnboard(story) {
+    const cols = story.colours || [];
+    draft.forEach((d, i) => {
+      $('onb-type-' + i).value = d.type;
+      $('onb-col-' + i).value = d.colour;
+      const c = cols.find((x) => x.id === d.colour);
+      $('onb-sw-' + i).style.background = c ? c.swatch : 'transparent';
+      $('onb-male-' + i).classList.toggle('active', d.sex === 'male');
+      $('onb-female-' + i).classList.toggle('active', d.sex === 'female');
+    });
+    $('onb-confirm').hidden = onbConfirm;
+    $('onb-confirm-box').hidden = !onbConfirm;
+  }
+  function renderStory(st, story) {
+    const s = st.settings;
+    $('btn-gm-sandbox').classList.toggle('active', !storyOn);
+    $('btn-gm-story').classList.toggle('active', storyOn);
+    $('btn-gm-story').disabled = story.available !== true;
+    const reason = $('story-reason');
+    reason.hidden = story.available !== false || !story.reason;
+    reason.textContent = story.reason || '';
+
+    const n = storyPlay ? (story.cats || []).length : storyOn ? 0 : ((s.extraCats || []).length + 1);
+    const lim = st.catWarnAbove;
+    $('cat-warn').hidden = !(lim > 0 && n > lim);
+    $('cat-warn').textContent = `${n} cats: above ${lim} the overlay uses noticeably more CPU.`;
+
+    ['sec-coats', 'sec-scale', 'btn-extra', 'btn-clear-extra', 'row-kind', 'row-vrm'].forEach((id) => { $(id).hidden = storyOn; });
+    $('sec-mode').hidden = storyOn && !storyPlay;
+    $('story-counters').hidden = !storyPlay;
+    $('story-error').hidden = !(storyOn && story.error);
+    $('story-error-text').textContent = story.error || '';
+    const onboarding = storyOn && !story.error && story.onboarded !== true;
+    $('story-onboard').hidden = !onboarding;
+    $('story-play').hidden = !storyPlay;
+    $('story-reset').hidden = !(storyOn && (storyPlay || story.error));
+    $('btn-reset').hidden = resetAsk;
+    $('reset-box').hidden = !resetAsk;
+
+    if (!onboarding) onbBuilt = false;
+    if (onboarding) {
+      const types = story.types || [], cols = story.colours || [];
+      if (!onbBuilt && types.length && cols.length) {
+        onbBuilt = true; onbConfirm = false;
+        draft.forEach((d, i) => { d.type = (types[i] || types[0]).id; d.colour = (cols[i] || cols[0]).id; d.sex = i === 0 ? 'male' : 'female'; });
+        draft.forEach((d, i) => { fillSelect($('onb-type-' + i), types, d.type); fillSelect($('onb-col-' + i), cols, d.colour); });
+      }
+      if (onbBuilt) refreshOnboard(story);
+    }
+
+    if (storyPlay) {
+      const c = (story.cats || [])[selCat];
+      $('story-cash').textContent = `Cash ${story.cash}`;
+      $('story-gems').textContent = `Gems ${story.gems}`;
+      const p = story.prices || {};
+      $('buy-food').textContent = `Food (${p.food} cash)`;
+      $('buy-water').textContent = `Water (${p.water} cash)`;
+      $('buy-treat').textContent = `Treat (${p.treat} ${p.treat === 1 ? 'gem' : 'gems'})`;
+      ['food', 'water', 'treat'].forEach((k) => { $('tgt-' + k).textContent = tgt[k] === 'all' ? 'All cats' : 'This cat'; });
+      NEEDS.forEach((k) => {
+        const v = c ? c.needs[k] : 0;
+        $('need-' + k).style.width = Math.max(0, Math.min(100, v)) + '%';
+        $('need-' + k + '-v').textContent = String(Math.round(v));
+      });
+      $('btn-wake').hidden = !(c && c.asleep);
+    }
+    $('story-notice').hidden = !(storyOn && story.notice);
+    $('story-notice').textContent = story.notice || '';
+  }
+
+  const storyAct = (op, args) => window.panelAPI.storyAction(op, args);
+  $('btn-gm-sandbox').addEventListener('click', () => window.panelAPI.updateConfig({ gameMode: 'sandbox' }));
+  $('btn-gm-story').addEventListener('click', () => window.panelAPI.updateConfig({ gameMode: 'story' }));
+  draft.forEach((d, i) => {
+    $('onb-type-' + i).addEventListener('change', (e) => { d.type = e.target.value; refreshOnboard(lastState.story); });
+    $('onb-col-' + i).addEventListener('change', (e) => { d.colour = e.target.value; refreshOnboard(lastState.story); });
+    const setSex = (sex) => { d.sex = sex; draft[1 - i].sex = sex === 'male' ? 'female' : 'male'; refreshOnboard(lastState.story); };
+    $('onb-male-' + i).addEventListener('click', () => setSex('male'));
+    $('onb-female-' + i).addEventListener('click', () => setSex('female'));
+  });
+  $('onb-confirm').addEventListener('click', () => { onbConfirm = true; refreshOnboard(lastState.story); });
+  $('onb-back').addEventListener('click', () => { onbConfirm = false; refreshOnboard(lastState.story); });
+  $('onb-start').addEventListener('click', () => {
+    onbConfirm = false;
+    storyAct('onboard', { cats: draft.map((d) => ({ type: d.type, colour: d.colour, sex: d.sex })) });
+  });
+  ['food', 'water', 'treat'].forEach((k) => {
+    $('buy-' + k).addEventListener('click', () => storyAct('buy', { item: k, target: tgt[k] === 'all' ? 'all' : selCat }));
+    $('tgt-' + k).addEventListener('click', () => { tgt[k] = tgt[k] === 'all' ? 'this' : 'all'; render(lastState); });
+  });
+  $('btn-wake').addEventListener('click', () => storyAct('wake', { cat: selCat }));
+  $('btn-reset').addEventListener('click', () => { resetAsk = true; render(lastState); });
+  $('reset-cancel').addEventListener('click', () => { resetAsk = false; render(lastState); });
+  $('reset-delete').addEventListener('click', () => { resetAsk = false; storyAct('reset', {}); render(lastState); });
+
   const pickCat = (i) => {
-    const n = ((lastState && lastState.settings.extraCats) || []).length + 1;
+    const n = storyPlay ? (lastState.story.cats || []).length : ((lastState && lastState.settings.extraCats) || []).length + 1;
     selCat = ((i % n) + n) % n;
     render(lastState);
   };
