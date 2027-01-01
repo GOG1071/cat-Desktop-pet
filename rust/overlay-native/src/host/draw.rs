@@ -96,6 +96,10 @@ impl Host {
         if let Some(m) = &out.yarn_msg {
             send(&m.to_string());
         }
+        // Story events (pickup, act): one line each, after the yarn message.
+        for line in &out.story_out {
+            send(&line.to_string());
+        }
         (out, now_ms)
     }
 

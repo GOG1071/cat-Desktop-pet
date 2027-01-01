@@ -34,4 +34,7 @@ rc=$?
 echo "== headless Sway: a click on the yarn reaches the engine"
 bash "$repo/tools/sway-headless/run.sh" --output 1920x1080 -- bash "$here/fixtures/yarn-click.sh"
 [ $? = 0 ] || fail "yarn-click"
+echo "== headless Sway: a click on a Story pickup reaches the engine (yarn off)"
+bash "$repo/tools/sway-headless/run.sh" --output 1920x1080 -- bash "$here/fixtures/pickup-click.sh"
+[ $? = 0 ] || fail "pickup-click"
 echo "ACCEPT-HOST OK"
