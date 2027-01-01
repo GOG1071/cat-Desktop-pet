@@ -100,7 +100,7 @@ const eq = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}${J
 }
 
 const REASON = 'Story mode needs the Native renderer. It comes to this platform in a later update.';
-const HIDDEN_IN_STORY = ['sec-coats', 'sec-scale', 'btn-extra', 'btn-clear-extra', 'row-kind', 'row-vrm'];
+const HIDDEN_IN_STORY = ['sec-coats', 'sec-scale', 'btn-extra', 'btn-clear-extra', 'row-kind', 'row-vrm', 'dg-6', 'dg-7'];
 
 // Step 1: mode switch
 {

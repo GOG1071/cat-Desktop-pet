@@ -295,8 +295,8 @@
       <button class="pill" data-digit="3"><span class="k">3</span>Dizzy</button>
       <button class="pill" data-digit="4"><span class="k">4</span>Stretch</button>
       <button class="pill" data-digit="5"><span class="k">5</span>Toss yarn</button>
-      <button class="pill" data-digit="6"><span class="k">6</span>Next coat</button>
-      <button class="pill" data-digit="7"><span class="k">7</span>Next mode</button>
+      <button class="pill" id="dg-6" data-digit="6"><span class="k">6</span>Next coat</button>
+      <button class="pill" id="dg-7" data-digit="7"><span class="k">7</span>Next mode</button>
       <button class="pill" data-digit="8"><span class="k">8</span>Loading</button>
       <button class="pill" data-digit="9"><span class="k">9</span>Hide/Show</button>
     </div>
@@ -593,7 +593,7 @@
     $('cat-warn').hidden = !(lim > 0 && n > lim);
     $('cat-warn').textContent = `${n} cats: above ${lim} the overlay uses noticeably more CPU.`;
 
-    ['sec-coats', 'sec-scale', 'btn-extra', 'btn-clear-extra', 'row-kind', 'row-vrm'].forEach((id) => { $(id).hidden = storyOn; });
+    ['sec-coats', 'sec-scale', 'btn-extra', 'btn-clear-extra', 'row-kind', 'row-vrm', 'dg-6', 'dg-7'].forEach((id) => { $(id).hidden = storyOn; });
     $('sec-mode').hidden = storyOn && !storyPlay;
     $('story-counters').hidden = !storyPlay;
     $('story-error').hidden = !(storyOn && story.error);
