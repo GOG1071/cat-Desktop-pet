@@ -63,7 +63,7 @@ impl Engine for StubEngine {
             dirty: vec![Rect { x0: cx - 50.0, y0: cy - 50.0, x1: cx + 50.0, y1: cy + 50.0 }],
         };
         let audio = AudioFrame { enabled: false, master_gain: 1.0, loops: vec![], one_shots: vec![], stop_one_shots: vec![], hush: false };
-        StepOut { frame, audio, yarn_msg: None }
+        StepOut { frame, audio, yarn_msg: None, story_out: vec![] }
     }
     fn draw_item(&self, pm: &mut PixmapMut, item: &Item, origin: (f64, f64), dpr: f64) {
         let Item::Ripple(r) = item else { return };

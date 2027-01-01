@@ -15,7 +15,7 @@ path = "src/main.rs"
 # library. overlay-native is a default member so `cargo build --release --locked` in packaging builds it; cat-engine
 # builds as its dependency. See plans/native-linux-renderer/.
 [workspace]
-members = ["overlay-gtk4", "cat-engine", "overlay-native"]
+members = ["overlay-gtk4", "cat-engine", "overlay-native", "story-model"]
 default-members = [".", "overlay-gtk4", "overlay-native"]
 
 [dependencies]
@@ -28,6 +28,8 @@ tray-icon = { version = "0.19", default-features = false }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 png = "0.17"
+# Story mode rules (no GUI dependencies; plans/story-mode).
+story-model = { path = "story-model" }
 # In-app updater: GitHub releases API + asset download (blocking, rustls, no OpenSSL).
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 

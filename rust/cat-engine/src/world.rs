@@ -59,6 +59,8 @@ pub struct World {
     pub(crate) yarn_msg: Option<serde_json::Value>,
     pub(crate) now_ms: f64,
     pub(crate) clock_set: bool,
+    /// Story events for the host, handed out by `finish_out` (contract C2).
+    pub story_out: Vec<serde_json::Value>,
 }
 
 impl World {
@@ -87,6 +89,7 @@ impl World {
             yarn_msg: None,
             now_ms: 0.0,
             clock_set: false,
+            story_out: Vec::new(),
         };
         // the main cat; extra cats arrive with the host's config
         let (coat, scale) = (world.cfg.coat.clone(), world.cfg.scale);
@@ -263,6 +266,7 @@ impl World {
                 dirty.push(Rect { x0: b[0], y0: b[1], x1: b[2], y1: b[3] });
             }
         }
+        crate::behaviour::story::frame_items(self, &mut items);
         items.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         let mut all = ripple_items;
         all.extend(items.into_iter().map(|(_, i)| i));
@@ -294,6 +298,7 @@ impl World {
         }
         let audio = self.sound.take();
         let yarn_msg = self.yarn_msg.take();
-        StepOut { frame: Frame { items, toast: self.toast.clone(), dirty }, audio, yarn_msg }
+        let story_out = std::mem::take(&mut self.story_out);
+        StepOut { frame: Frame { items, toast: self.toast.clone(), dirty }, audio, yarn_msg, story_out }
     }
 }

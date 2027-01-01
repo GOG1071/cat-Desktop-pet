@@ -11,3 +11,9 @@ pub mod world;
 
 pub use contract::*;
 pub use world::World;
+
+/// The registry key of a Story coat spec (`{"base":..,"palette":{..}}`, contract C4); registers it on first use.
+/// Phase 4 fills `render::coat::register_spec`.
+pub fn coat_key_for_spec(spec: &serde_json::Value) -> Result<String, String> {
+    render::coat::register_spec(spec)
+}

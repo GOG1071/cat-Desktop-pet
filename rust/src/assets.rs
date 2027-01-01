@@ -64,6 +64,7 @@ const PANEL_SHIM_TAG: &str = r#"<script>
     }),
     triggerDigit: (digit) => post({ t: 'digit', digit }),
     updateConfig: (patch) => post({ t: 'update', patch }),
+    storyAction: (op, args) => post({ t: 'story', op, args }),
     selectMonitor: (index) => post({ t: 'monitor', index }),
     setAutoStart: (enabled) => post({ t: 'autostart', enabled }),
     hidePanel: () => post({ t: 'hide' }),

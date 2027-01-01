@@ -187,6 +187,11 @@ pub fn coat(name: &str) -> &'static Coat {
     })
 }
 
+/// Registers a Story coat spec and returns its `spec:<hex>` key (phase 4).
+pub fn register_spec(_spec: &Value) -> Result<String, String> {
+    Err("not yet".to_string())
+}
+
 pub fn coat_names() -> Vec<String> {
     table().keys().cloned().collect()
 }

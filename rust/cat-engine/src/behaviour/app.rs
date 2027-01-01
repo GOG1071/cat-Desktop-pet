@@ -20,7 +20,6 @@ pub(crate) const FETCH_NEAR: f64 = 40.0;
 pub(crate) const FOLLOW_TROT_FROM: f64 = 160.0;
 pub(crate) const FOLLOW_WALK_BELOW: f64 = 70.0;
 pub(crate) const SHAKE_REACH: f64 = 180.0;
-pub(crate) const MAX_PETS: usize = 8;
 pub(crate) const YARN_BOUNCE: f64 = 0.85;
 
 impl World {

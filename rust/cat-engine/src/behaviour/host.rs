@@ -176,7 +176,6 @@ impl World {
                 _ => None,
             })
             .filter(|c| coat_known(&c.0))
-            .take(MAX_PETS - 1)
             .collect();
         while self.pets.len() - 1 > want.len() {
             self.pets.pop();

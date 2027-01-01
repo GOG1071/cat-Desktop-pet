@@ -1,0 +1,342 @@
+{
+  "version": 1,
+  "colourFields": [
+    "fur",
+    "rim",
+    "shadeTop",
+    "shadeBot",
+    "innerEar",
+    "nose",
+    "blush"
+  ],
+  "types": [
+    {
+      "id": "kitsune",
+      "label": "Twin-Tail Kitsune"
+    },
+    {
+      "id": "mochi",
+      "label": "Scottish Fold Mochi"
+    },
+    {
+      "id": "calico",
+      "label": "Bobtail Calico"
+    },
+    {
+      "id": "ragdoll",
+      "label": "Fluffy Ragdoll"
+    },
+    {
+      "id": "shorthair",
+      "label": "Chubby Shorthair"
+    },
+    {
+      "id": "galaxy",
+      "label": "Starlight Galaxy"
+    },
+    {
+      "id": "tuxedo",
+      "label": "Tuxedo"
+    },
+    {
+      "id": "mainecoon",
+      "label": "Maine Coon"
+    },
+    {
+      "id": "silvertabby",
+      "label": "Silver Tabby"
+    },
+    {
+      "id": "black",
+      "label": "Black"
+    }
+  ],
+  "colours": [
+    {
+      "id": "kitsune",
+      "label": "Twin-Tail Kitsune",
+      "palette": {
+        "fur": "#FFFDF8",
+        "rim": "#C8A59E",
+        "shadeTop": "rgba(255,255,255,0.6)",
+        "shadeBot": "rgba(220,185,175,0.2)",
+        "innerEar": "#F29A94",
+        "nose": "#E05B5A",
+        "blush": "rgba(240,104,98,0.42)"
+      }
+    },
+    {
+      "id": "mochi",
+      "label": "Scottish Fold Mochi",
+      "palette": {
+        "fur": "#FFF2EE",
+        "rim": "#CFA0A8",
+        "shadeTop": "rgba(255,255,255,0.55)",
+        "shadeBot": "rgba(235,165,175,0.22)",
+        "innerEar": "#F7A8BA",
+        "nose": "#F07C96",
+        "blush": "rgba(248,136,162,0.5)"
+      }
+    },
+    {
+      "id": "calico",
+      "label": "Bobtail Calico",
+      "palette": {
+        "fur": "#FCF9F2",
+        "rim": "#B8A896",
+        "shadeTop": "rgba(255,255,255,0.5)",
+        "shadeBot": "rgba(195,180,160,0.2)",
+        "innerEar": "#F5AEB8",
+        "nose": "#ED8A9B",
+        "blush": "rgba(244,148,162,0.42)"
+      }
+    },
+    {
+      "id": "ragdoll",
+      "label": "Fluffy Ragdoll",
+      "palette": {
+        "fur": "#FBF7F0",
+        "rim": "#AE998B",
+        "shadeTop": "rgba(255,255,255,0.52)",
+        "shadeBot": "rgba(182,162,146,0.24)",
+        "innerEar": "#E2B4B8",
+        "nose": "#6E504B",
+        "blush": "rgba(240,152,168,0.36)"
+      }
+    },
+    {
+      "id": "shorthair",
+      "label": "Chubby Shorthair",
+      "palette": {
+        "fur": "#7D8B9E",
+        "rim": "#536073",
+        "shadeTop": "rgba(225,235,248,0.34)",
+        "shadeBot": "rgba(48,58,72,0.28)",
+        "innerEar": "#D6A4AE",
+        "nose": "#596372",
+        "blush": "rgba(242,148,166,0.34)"
+      }
+    },
+    {
+      "id": "galaxy",
+      "label": "Starlight Galaxy",
+      "palette": {
+        "fur": "#1B1D3B",
+        "rim": "#56598F",
+        "shadeTop": "rgba(130,115,240,0.28)",
+        "shadeBot": "rgba(8,8,24,0.42)",
+        "innerEar": "#A87CE0",
+        "nose": "#E09CC4",
+        "blush": "rgba(218,132,245,0.34)"
+      }
+    },
+    {
+      "id": "siamese",
+      "label": "Siamese",
+      "palette": {
+        "fur": "#F4E9D8",
+        "rim": "#B39C82",
+        "shadeTop": "rgba(255,255,255,0.5)",
+        "shadeBot": "rgba(150,120,95,0.22)",
+        "innerEar": "#C9928E",
+        "nose": "#4E3426",
+        "blush": "rgba(230,140,150,0.3)"
+      }
+    },
+    {
+      "id": "mainecoon",
+      "label": "Maine Coon",
+      "palette": {
+        "fur": "#8A6A4E",
+        "rim": "#5A4230",
+        "shadeTop": null,
+        "shadeBot": null,
+        "innerEar": null,
+        "nose": null,
+        "blush": null
+      }
+    },
+    {
+      "id": "russianblue",
+      "label": "Russian Blue",
+      "palette": {
+        "fur": "#8995A8",
+        "rim": "#566176",
+        "shadeTop": "rgba(220,232,250,0.36)",
+        "shadeBot": "rgba(40,50,70,0.3)",
+        "innerEar": "#C79AA6",
+        "nose": "#5E6878",
+        "blush": "rgba(235,150,170,0.28)"
+      }
+    },
+    {
+      "id": "tortie",
+      "label": "Tortoiseshell",
+      "palette": {
+        "fur": "#3A2A26",
+        "rim": "#5E463C",
+        "shadeTop": "rgba(255,220,180,0.18)",
+        "shadeBot": "rgba(10,6,4,0.36)",
+        "innerEar": "#D79A9A",
+        "nose": "#6A4A40",
+        "blush": "rgba(230,140,120,0.28)"
+      }
+    },
+    {
+      "id": "sakura",
+      "label": "Sakura Fold",
+      "palette": {
+        "fur": "#F6E8F6",
+        "rim": "#C2A2C8",
+        "shadeTop": "rgba(255,255,255,0.55)",
+        "shadeBot": "rgba(190,150,210,0.24)",
+        "innerEar": "#E9A8D8",
+        "nose": "#D885B8",
+        "blush": "rgba(240,140,200,0.45)"
+      }
+    },
+    {
+      "id": "aurora",
+      "label": "Aurora Galaxy",
+      "palette": {
+        "fur": "#0F2A33",
+        "rim": "#3D7A80",
+        "shadeTop": "rgba(90,240,200,0.24)",
+        "shadeBot": "rgba(2,10,14,0.44)",
+        "innerEar": "#5FC8B0",
+        "nose": "#9CE6D6",
+        "blush": "rgba(120,240,210,0.3)"
+      }
+    },
+    {
+      "id": "goldkitsune",
+      "label": "Golden Kitsune",
+      "palette": {
+        "fur": "#F6C35A",
+        "rim": "#B98432",
+        "shadeTop": "rgba(255,245,210,0.5)",
+        "shadeBot": "rgba(170,96,30,0.26)",
+        "innerEar": "#FFE2B8",
+        "nose": "#B4482A",
+        "blush": "rgba(236,110,70,0.4)"
+      }
+    },
+    {
+      "id": "gingertux",
+      "label": "Ginger Tuxedo",
+      "palette": {
+        "fur": "#E28A3A",
+        "rim": "#A85A1E",
+        "shadeTop": "rgba(255,230,190,0.3)",
+        "shadeBot": "rgba(120,50,10,0.3)",
+        "innerEar": "#F2A8A0",
+        "nose": "#E68A8A",
+        "blush": "rgba(240,130,120,0.32)"
+      }
+    },
+    {
+      "id": "silvertabby",
+      "label": "Silver Tabby",
+      "palette": {
+        "fur": "#C9CED6",
+        "rim": "#868D99",
+        "shadeTop": null,
+        "shadeBot": null,
+        "innerEar": null,
+        "nose": null,
+        "blush": null
+      }
+    },
+    {
+      "id": "chocolate",
+      "label": "Chocolate",
+      "palette": {
+        "fur": "#5A3A28",
+        "rim": "#3A2418",
+        "shadeTop": null,
+        "shadeBot": null,
+        "innerEar": null,
+        "nose": null,
+        "blush": null
+      }
+    },
+    {
+      "id": "black",
+      "label": "Black",
+      "palette": {
+        "fur": "#050505",
+        "rim": "#414141",
+        "shadeTop": null,
+        "shadeBot": null,
+        "innerEar": null,
+        "nose": null,
+        "blush": null
+      }
+    },
+    {
+      "id": "orange",
+      "label": "Orange Tabby",
+      "palette": {
+        "fur": "#EE8E35",
+        "rim": "#B4520F",
+        "shadeTop": null,
+        "shadeBot": null,
+        "innerEar": null,
+        "nose": null,
+        "blush": null
+      }
+    },
+    {
+      "id": "white",
+      "label": "Snow White",
+      "palette": {
+        "fur": "#F7F7F5",
+        "rim": "#B8B8C0",
+        "shadeTop": null,
+        "shadeBot": null,
+        "innerEar": null,
+        "nose": null,
+        "blush": null
+      }
+    },
+    {
+      "id": "grey",
+      "label": "Smoke Grey",
+      "palette": {
+        "fur": "#6E7480",
+        "rim": "#474B54",
+        "shadeTop": null,
+        "shadeBot": null,
+        "innerEar": null,
+        "nose": null,
+        "blush": null
+      }
+    },
+    {
+      "id": "cream",
+      "label": "Cream",
+      "palette": {
+        "fur": "#F3DFC1",
+        "rim": "#C4A57B",
+        "shadeTop": null,
+        "shadeBot": null,
+        "innerEar": null,
+        "nose": null,
+        "blush": null
+      }
+    },
+    {
+      "id": "tuxedo",
+      "label": "Tuxedo",
+      "palette": {
+        "fur": "#1E2028",
+        "rim": "#4A4E5E",
+        "shadeTop": "rgba(120,130,155,0.22)",
+        "shadeBot": "rgba(5,5,10,0.42)",
+        "innerEar": "#D69CA6",
+        "nose": "#E692A2",
+        "blush": "rgba(240,135,155,0.28)"
+      }
+    }
+  ]
+}

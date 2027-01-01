@@ -11,7 +11,7 @@ mod overlay;
 mod platform;
 mod updater;
 
-use config::{COATS, MAX_EXTRA_CATS, MODES, Settings};
+use config::{COATS, MODES, Settings};
 use input_hook::HookEvent;
 use overlay::Overlay;
 use platform::RectPx;
@@ -104,7 +104,7 @@ fn build_tray_menu(settings: &Settings) -> (Menu, MenuIds) {
     let m_coat = MenuItem::new("Change coat", true, None);
     let m_mode = MenuItem::new("Change mode (Follow / Roam / Sleep)", true, None);
     let m_vis = MenuItem::new(&vis_label, true, None);
-    let m_extra = MenuItem::new("Add another cat (+1 Pet)", settings.extra_cats.len() < MAX_EXTRA_CATS, None);
+    let m_extra = MenuItem::new("Add another cat (+1 Pet)", true, None);
     let m_remove = MenuItem::new("Remove extra cats", !settings.extra_cats.is_empty(), None);
     let m_quit = MenuItem::new("Quit Cat Cursor Pet", true, None);
 
@@ -607,9 +607,7 @@ fn main() {
                 // Not hotkeys: the tray and panel use these to add a cat to the overlay or clear the extras.
                 EXTRA_ADD => match settings.with_extra_cat() {
                     Some(list) => apply_patch(&json!({ "extraCats": list }), Some("Another cat joined!".to_string()), settings, tray, menu_ids, overlay, panel_wv, pet_ready),
-                    None => if pet_ready {
-                        overlay.eval_action("toast", Some(json!({ "text": format!("That's {} extra cats already", MAX_EXTRA_CATS) })));
-                    },
+                    None => {}
                 },
                 EXTRA_CLEAR => apply_patch(&json!({ "extraCats": [] }), Some("Back to one cat".to_string()), settings, tray, menu_ids, overlay, panel_wv, pet_ready),
                 1 => { if pet_ready { overlay.eval_action("meow", Some(json!({ "loud": 1 }))); } }

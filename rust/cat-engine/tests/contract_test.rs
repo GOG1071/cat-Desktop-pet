@@ -181,7 +181,7 @@ fn toast_golden_matches_its_record() {
 /// `contract.rs` or `contract.md` goes red here and sends the Owner a change request; only the Owner re-pins, in the same
 /// commit as the change. These two pins are the whole freeze: nothing else enforces it.
 const FROZEN_CONTRACT_MD_SHA256: &str = "73b4f93ef7e877e3785e34a812e41f3b19278aca7fa163c0cc29e899f7761487";
-const FROZEN_CONTRACT_RS_SHA256: &str = "b60d6f0952a0b85f47508aa28fe046952e9d208cb0e2be91533bd51b19c4d0ca";
+const FROZEN_CONTRACT_RS_SHA256: &str = "082695c87c328365d6e21c96facfee68ddef4bf55c86460fb0c30865f676d90e";
 
 #[test]
 fn contract_is_frozen() {

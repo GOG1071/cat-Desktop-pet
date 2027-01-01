@@ -119,7 +119,7 @@ pub fn log_line(msg: &str) -> String {
     serde_json::json!({ "t": "log", "msg": msg }).to_string()
 }
 
-pub const READY_LINE: &str = "{\"t\":\"ready\"}";
+pub const READY_LINE: &str = "{\"t\":\"ready\",\"caps\":[\"story\"]}";
 
 /// A startup failure: the process exits with `code` after one `log` line with `msg`.
 #[derive(Debug, Clone, PartialEq)]

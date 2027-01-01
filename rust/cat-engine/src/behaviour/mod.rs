@@ -10,6 +10,7 @@ pub mod app;
 pub mod host;
 pub mod roam;
 pub mod social;
+pub mod story;
 pub mod sound;
 pub mod types;
 pub mod yarn;

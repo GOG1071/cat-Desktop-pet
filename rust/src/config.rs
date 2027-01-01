@@ -49,8 +49,8 @@ pub const RENDERERS: &[(&str, &str)] = &[
     (RENDERER_GTK3, "GTK3"),
 ];
 pub const RENDERER_GTK3: &str = "gtk3";
-/// Extra cats beyond the main one; each redraws with the shared overlay, so this bounds the cost.
-pub const MAX_EXTRA_CATS: usize = 7;
+/// The panel warns above this many cats in total (there is no hard limit; pushed to the panel as `catWarnAbove`).
+pub const CAT_WARN_ABOVE: usize = 20;
 
 /// Modes an extra cat can have: only the main cat follows the cursor.
 pub const EXTRA_MODES: &[&str] = &["roam", "sleep"];
@@ -104,11 +104,8 @@ impl ExtraCat {
 }
 
 impl Settings {
-    /// The extra-cat list with one more roaming cat, in the first coat no cat wears yet. None when full.
+    /// The extra-cat list with one more roaming cat, in the first coat no cat wears yet.
     pub fn with_extra_cat(&self) -> Option<Vec<ExtraCat>> {
-        if self.extra_cats.len() >= MAX_EXTRA_CATS {
-            return None;
-        }
         let taken = |k: &str| k == self.coat || self.extra_cats.iter().any(|c| c.coat == k);
         let pick = COATS.iter().map(|c| c.key).find(|k| !taken(k))
             .unwrap_or(COATS[self.extra_cats.len() % COATS.len()].key);
@@ -122,7 +119,6 @@ impl Settings {
         let main_scale = self.scale;
         self.extra_cats = std::mem::take(&mut self.extra_cats).into_iter()
             .filter_map(|c| c.validated(main_scale))
-            .take(MAX_EXTRA_CATS)
             .collect();
     }
 }
@@ -160,6 +156,16 @@ pub struct Settings {
     /// cat (default) or vrm: VRM crawling on all fours, model read from data/vrm.
     pub pet_kind: String,
     pub vrm_model: String,
+    /// "sandbox" (default, omitted from the file) or "story" (`GAME_MODES`).
+    #[serde(skip_serializing_if = "is_sandbox")]
+    pub game_mode: String,
+}
+
+/// The game modes a setting may hold; Sandbox is today's behaviour.
+pub const GAME_MODES: &[&str] = &["sandbox", "story"];
+
+fn is_sandbox(mode: &String) -> bool {
+    mode == "sandbox"
 }
 
 impl Default for Settings {
@@ -189,6 +195,7 @@ impl Default for Settings {
             hotkey_modifier: "ctrl".to_string(),
             pet_kind: "cat".to_string(),
             vrm_model: String::new(),
+            game_mode: "sandbox".to_string(),
         }
     }
 }
@@ -229,8 +236,14 @@ impl Settings {
                 self.extra_cats = list.iter()
                     .filter_map(|x| serde_json::from_value::<ExtraCat>(x.clone()).ok())
                     .filter_map(|c| c.validated(self.scale))
-                    .take(MAX_EXTRA_CATS)
                     .collect();
+            }
+            if let Some(v) = obj.get("gameMode").and_then(|x| x.as_str()) {
+                if GAME_MODES.contains(&v) {
+                    self.game_mode = v.to_string();
+                } else {
+                    eprintln!("settings: ignoring unknown gameMode {v:?}");
+                }
             }
             if let Some(v) = obj.get("visible").and_then(|x| x.as_bool()) { self.visible = v; }
             if let Some(v) = obj.get("cursorOffset").and_then(|x| x.as_f64()) { self.cursor_offset = v.clamp(0.0, 80.0); }
@@ -330,6 +343,42 @@ pub fn save_settings(data_dir: &Path, settings: &Settings, allow_multi: bool) {
     let path = data_dir.join("settings.json");
     if let Ok(json) = serde_json::to_string_pretty(settings) {
         let _ = fs::write(path, json);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("ccp-config-test-{}-{tag}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn sandbox_settings_roundtrip() {
+        let dir = temp_dir("sandbox");
+        save_settings(&dir, &Settings::default(), false);
+        let first = fs::read(dir.join("settings.json")).unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&first).unwrap();
+        assert!(v.get("gameMode").is_none(), "a Sandbox file must not gain a gameMode key");
+        let loaded = load_settings(&dir);
+        assert_eq!(loaded.game_mode, "sandbox");
+        save_settings(&dir, &loaded, false);
+        assert_eq!(first, fs::read(dir.join("settings.json")).unwrap(), "load + save must keep the bytes");
+
+        // an unknown mode is ignored, a known one sticks and is written
+        let mut s = Settings::default();
+        s.apply_patch(&serde_json::json!({ "gameMode": "bogus" }));
+        assert_eq!(s.game_mode, "sandbox");
+        s.apply_patch(&serde_json::json!({ "gameMode": "story" }));
+        save_settings(&dir, &s, false);
+        let text = fs::read_to_string(dir.join("settings.json")).unwrap();
+        assert!(text.contains("\"gameMode\": \"story\""));
+        assert_eq!(load_settings(&dir).game_mode, "story");
+        let _ = fs::remove_dir_all(&dir);
     }
 }
 

@@ -6,7 +6,7 @@
 
 mod canvas;
 mod cat;
-mod coat;
+pub(crate) mod coat;
 mod designer;
 mod face;
 mod field;
@@ -51,6 +51,7 @@ pub fn draw_item(pm: &mut tiny_skia::PixmapMut, item: &Item, origin: (f64, f64),
         Item::Cat(pose, opts) => RIG.with(|r| cat::draw_cat(&mut r.borrow_mut(), &mut cx, pose, opts)),
         Item::Yarn(y, outline, shadow) => yarn::draw_yarn(&mut cx, y, *outline, *shadow),
         Item::Ripple(r) => yarn::draw_ripple(&mut cx, r),
+        Item::Pickup(_) => {}
     }
 }
 

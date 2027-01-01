@@ -60,5 +60,6 @@ pub fn record_item(dl: &mut DisplayList, item: &Item, origin: (f64, f64), dpr: f
         Item::Cat(pose, opts) => RIG.with(|r| cat::draw_cat(&mut r.borrow_mut(), &mut cx, pose, opts)),
         Item::Yarn(y, outline, shadow) => yarn::draw_yarn(&mut cx, y, *outline, *shadow),
         Item::Ripple(r) => yarn::draw_ripple(&mut cx, r),
+        Item::Pickup(_) => {}
     }
 }
