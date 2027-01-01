@@ -65,6 +65,7 @@ impl World {
             drive: None,
             social_at: 0.0,
             sep_at: 0.0,
+            speed: 1.0,
         };
         p.cat.set_bounds(w, h);
         p.yarn.bounds(0.0, w, 32.0, h - 48.0, scale, true);

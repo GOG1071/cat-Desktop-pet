@@ -29,6 +29,8 @@ pub struct Cfg {
     pub max_fps: f64,
     pub visible: bool,
     pub cursor_offset: f64,
+    /// Story-mode state (contract C2); inert while `story.on` is false.
+    pub story: super::story::StoryState,
 }
 
 impl Default for Cfg {
@@ -50,6 +52,7 @@ impl Default for Cfg {
             max_fps: 30.0,
             visible: true,
             cursor_offset: 22.0,
+            story: Default::default(),
         }
     }
 }
@@ -89,6 +92,8 @@ pub struct Fetch {
     pub cur: (f64, f64),
     pub speed: f64,
     pub then: Then,
+    /// Story: a point to run to instead of the pet's own yarn (a pickup's landing spot).
+    pub target: Option<(f64, f64)>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -145,6 +150,8 @@ pub struct Pet {
     pub drive: Option<Drive>,
     pub social_at: f64,
     pub sep_at: f64,
+    /// Story movement multiplier (1.0 normal, 0.6 starving or thirsty); always 1.0 outside Story.
+    pub speed: f64,
 }
 
 #[derive(Debug, Clone, Copy)]

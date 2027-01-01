@@ -2,10 +2,20 @@
 //! fills the bodies and adds `balance`, `model`, `save`, `coatmix`, `proto` and `tests` modules without changing a type.
 //! Pure and seeded: no clock reads (callers pass `now_unix_ms`), no GUI dependency.
 
-#![allow(dead_code, unused_variables)]
+#![allow(dead_code)]
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+
+pub mod balance;
+pub mod coatmix;
+mod model;
+pub mod proto;
+pub mod save;
+#[cfg(test)]
+mod tests;
+
+pub use model::{breed_event_chance, catch_chance, pity_chance};
 
 /// mulberry32, shared as source with the engine (decision D3): no `cat-engine` dependency.
 #[path = "../../cat-engine/src/behaviour/rng.rs"]
@@ -162,51 +172,4 @@ pub struct Parts {
     pub colour_fields: Vec<String>,
     pub types: Vec<PartType>,
     pub colours: Vec<PartColour>,
-}
-
-impl StoryCat {
-    /// Asleep by the model or by the user's mode.
-    pub fn effective_sleep(&self) -> bool {
-        unimplemented!("phase 2")
-    }
-}
-
-impl Story {
-    /// 60 cash, 2 gems, pity 0, no cats until `onboard`.
-    pub fn new(seed: u64, now_unix_ms: i64) -> Story {
-        unimplemented!("phase 2")
-    }
-    pub fn parts() -> Parts {
-        unimplemented!("phase 2")
-    }
-    /// Applies the offline catch-up (asleep rates, capped) for the time since `saved_unix_ms`.
-    pub fn resume(&mut self, now_unix_ms: i64) -> Vec<StoryOut> {
-        unimplemented!("phase 2")
-    }
-    pub fn step(&mut self, dt_s: f64, now_unix_ms: i64) -> Vec<StoryOut> {
-        unimplemented!("phase 2")
-    }
-    pub fn on_event(&mut self, ev: &StoryEvent, now_unix_ms: i64) -> Vec<StoryOut> {
-        unimplemented!("phase 2")
-    }
-    pub fn buy_and_feed(&mut self, target: ShopTarget, item: ShopItem) -> Result<Vec<StoryOut>, ShopError> {
-        unimplemented!("phase 2")
-    }
-    pub fn onboard(&mut self, picks: &[StarterPick], now_unix_ms: i64) -> Result<Vec<StoryOut>, String> {
-        unimplemented!("phase 2")
-    }
-    pub fn wake(&mut self, cat: usize, now_unix_ms: i64) -> Result<Vec<StoryOut>, String> {
-        unimplemented!("phase 2")
-    }
-    pub fn set_user_mode(&mut self, cat: usize, mode: &str) -> Result<(), String> {
-        unimplemented!("phase 2")
-    }
-    /// Drops every live pickup uncredited (mode switch, reset).
-    pub fn clear(&mut self) -> Vec<StoryOut> {
-        unimplemented!("phase 2")
-    }
-    /// The helper restarted: live pickups are lost uncredited.
-    pub fn on_overlay_restart(&mut self) {
-        unimplemented!("phase 2")
-    }
 }
