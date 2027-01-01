@@ -6,7 +6,6 @@
 //!   GTK3's web view copies every full-screen frame from the GPU back to the CPU before showing
 //!   it; GTK4 hands it to the compositor directly (measured: half the CPU, ~40% less GPU at 60 fps).
 
-use crate::config::Settings;
 use crate::platform::{self, RectPx};
 use serde_json::{json, Value};
 use tao::window::{Window, WindowId};
@@ -18,12 +17,8 @@ pub enum Overlay {
     Helper(helper::Helper),
 }
 
-fn config_payload(settings: &Settings, toast: Option<&str>, silent: bool) -> String {
-    let mut cfg_val = serde_json::to_value(settings).unwrap_or(json!({}));
-    if let (Some(obj), Some(t)) = (cfg_val.as_object_mut(), toast) {
-        obj.insert("toast".to_string(), Value::String(t.to_string()));
-    }
-    json!({ "silent": silent, "config": cfg_val }).to_string()
+fn config_payload(config: Value, silent: bool) -> String {
+    json!({ "silent": silent, "config": config }).to_string()
 }
 
 fn action_payload(action: &str, payload: Option<Value>) -> String {
@@ -40,8 +35,9 @@ impl Overlay {
         }
     }
 
-    pub fn eval_config(&self, settings: &Settings, toast: Option<&str>, silent: bool) {
-        let p = config_payload(settings, toast, silent);
+    /// The config object built by `story_wire::push_overlay_config`, the only caller.
+    pub fn send_config(&self, config: Value, silent: bool) {
+        let p = config_payload(config, silent);
         match self {
             Overlay::Native { wv, .. } => {
                 let _ = wv.evaluate_script(&format!("window.__petConfig&&window.__petConfig({})", p));
@@ -49,6 +45,16 @@ impl Overlay {
             #[cfg(target_os = "linux")]
             Overlay::Helper(h) => h.send(&format!("c {}", p)),
         }
+    }
+
+    /// One ready-made protocol line (`a {...}`) for the native helper; the web pages know no Story lines.
+    pub fn send_line(&self, line: &str) {
+        #[cfg(target_os = "linux")]
+        if let Overlay::Helper(h) = self {
+            h.send(line);
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = line;
     }
 
     pub fn eval_action(&self, action: &str, payload: Option<Value>) {
