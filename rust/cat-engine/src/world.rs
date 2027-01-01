@@ -266,7 +266,7 @@ impl World {
                 dirty.push(Rect { x0: b[0], y0: b[1], x1: b[2], y1: b[3] });
             }
         }
-        crate::behaviour::story::frame_items(self, &mut items);
+        crate::behaviour::story::frame_items(self, &mut items, &mut dirty);
         items.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         let mut all = ripple_items;
         all.extend(items.into_iter().map(|(_, i)| i));
