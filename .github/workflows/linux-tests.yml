@@ -52,6 +52,12 @@ jobs:
       - name: Behaviour tests
         working-directory: rust
         run: cargo test --locked -p cat-engine --test behaviour_trace
+      - name: Story tests (model, engine, render, many cats)
+        working-directory: rust
+        run: |
+          cargo test --locked -p story-model
+          cargo test --locked -p cat-engine --test story_engine --test many_cats
+          cargo test --locked --release -p cat-engine --test story_render
       - name: Host unit tests
         working-directory: rust
         run: cargo test --locked -p overlay-native --test dep_smoke --test protocol_test --test compose_test --test audio_test --test blit_world_test

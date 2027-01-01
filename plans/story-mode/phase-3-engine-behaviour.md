@@ -4,8 +4,8 @@ Lane: engine
 Depends-on: 1
 AI wall-clock: 5 h
 Owns: `rust/cat-engine/src/behaviour/`
-Creates: `rust/cat-engine/tests/story_engine.rs`, `rust/cat-engine/tests/story_engine_accept.sh`
-Accept: `bash rust/cat-engine/tests/story_engine_accept.sh`
+Creates: `rust/cat-engine/tests/story_engine.rs`, `rust/cat-engine/tests/story-engine-accept.sh`
+Accept: `bash rust/cat-engine/tests/story-engine-accept.sh`
 AX: n/a because the script is a test wrapper only
 
 ## Goal
@@ -66,7 +66,7 @@ cat goes back to roam (`behaviour/app.rs:102`), so no new Sandbox branch may add
    Check: `cargo test --manifest-path rust/Cargo.toml -p cat-engine --test story_engine pickup_in_frame` (a live
    pickup appears as `Item::Pickup` with its box in the damage list; none after it expires).
 
-`story_engine_accept.sh` runs `story_engine` and `behaviour_trace` (the Sandbox guard) and exits non-zero if either
+`story-engine-accept.sh` runs `story_engine` and `behaviour_trace` (the Sandbox guard) and exits non-zero if either
 fails.
 
 ## Rollback

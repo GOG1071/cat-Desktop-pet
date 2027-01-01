@@ -171,7 +171,7 @@ Facts: lanes=4 new-rows=4
 | Lane | Verifier | Concurrent? |
 |------|----------|-------------|
 | model | `bash rust/tests/accept-story-model.sh` (`cargo test -p story-model`) | yes, CPU only |
-| engine | `bash rust/cat-engine/tests/story_engine_accept.sh` (`story_engine` + `behaviour_trace`) | yes, CPU only |
+| engine | `bash rust/cat-engine/tests/story-engine-accept.sh` (`story_engine` + `behaviour_trace`) | yes, CPU only |
 | render | `bash rust/cat-engine/tests/story_render_accept.sh` (`story_render` + `render_golden` + `render_extents`) | yes, CPU only |
 | panel | `bun tools/story/panel-check.mjs` (stub DOM, fixtures) | yes |
 
