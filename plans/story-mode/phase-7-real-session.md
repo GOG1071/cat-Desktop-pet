@@ -22,7 +22,7 @@ steps below, asks y/n after each, writes the answers to `plans/story-mode/result
 
 ## Steps and checks
 
-1. Switch to Story; onboard Calico/Black male and Kitsune/Ginger female; confirm.
+1. Switch to Story; onboard Calico/Black male and Kitsune/Orange Tabby female; confirm.
    Check: step 1 answer "y" in `results-play.md` (both cats drawn with the picked looks).
 2. Click a falling coin and a gem.
    Check: step 2 answer "y" (counters rise by the shown amounts).
