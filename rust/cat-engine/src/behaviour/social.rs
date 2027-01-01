@@ -109,7 +109,7 @@ impl World {
         let ok = self.pets[pi].frame_cat.as_ref().map_or(true, |c| c.away <= 40.0 * sc);
         if ok {
             let (dx, dy) = (d.goal.0 - d.cur.0, d.goal.1 - d.cur.1);
-            let (l, s) = (dx.hypot(dy), d.speed * dt);
+            let (l, s) = (dx.hypot(dy), d.speed * dt * self.pets[pi].speed);
             if l <= s {
                 d.cur = d.goal;
             } else {
@@ -168,6 +168,32 @@ impl World {
         self.next_act_uid += 1;
         a.t0 = now;
         a.done = Vec::new();
+        if self.cfg.story.on {
+            // nap and steal list one cat; the other one taking part is the partner / the ball's owner
+            let mut ids = a.cats.clone();
+            match a.kind {
+                Kind::Nap => ids.push(a.partner),
+                Kind::Steal => ids.push(a.owner),
+                _ => {}
+            }
+            let mut idx: Vec<usize> = Vec::new();
+            for id in ids {
+                if let Some(i) = self.pidx(id) {
+                    if !idx.contains(&i) {
+                        idx.push(i);
+                    }
+                }
+            }
+            let kind = match a.kind {
+                Kind::Greet => "greet",
+                Kind::Play => "play",
+                Kind::Chase => "chase",
+                Kind::Pounce => "pounce",
+                Kind::Steal => "steal",
+                Kind::Nap => "nap",
+            };
+            self.story_act(kind, &idx);
+        }
         self.acts.push(a);
         true
     }

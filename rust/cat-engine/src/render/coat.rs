@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 /// An 8-bit RGBA colour, parsed from a CSS colour string the way a canvas does (`#rrggbb`, `#rgb`, `rgb[a](..)`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -23,22 +23,32 @@ impl Col {
     }
     /// Parses a CSS colour; panics on a form the drawing does not use (the data is ours, so that is a bug, never a fallback).
     pub fn parse(s: &str) -> Col {
+        Col::try_parse(s).unwrap_or_else(|e| panic!("{e}"))
+    }
+    /// The fallible `parse`, for data that is not ours (a save file): checks ASCII, hex digits, lengths and the count of numbers
+    /// before any slice or index, so it returns `Err` and never panics.
+    pub fn try_parse(s: &str) -> Result<Col, String> {
+        let bad = || format!("bad colour {s:?}");
         let s = s.trim();
         if let Some(h) = s.strip_prefix('#') {
-            let p = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or_else(|_| panic!("bad colour {s}"));
+            if !h.is_ascii() || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err(bad());
+            }
+            let p = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).map_err(|_| bad());
+            let q = |i: usize| u8::from_str_radix(&h[i..i + 1], 16).map(|v| v * 17).map_err(|_| bad());
             return match h.len() {
-                6 => Col::rgb(p(0), p(2), p(4)),
-                3 => {
-                    let q = |i: usize| u8::from_str_radix(&h[i..i + 1], 16).unwrap_or_else(|_| panic!("bad colour {s}")) * 17;
-                    Col::rgb(q(0), q(1), q(2))
-                }
-                _ => panic!("bad colour {s}"),
+                6 => Ok(Col::rgb(p(0)?, p(2)?, p(4)?)),
+                3 => Ok(Col::rgb(q(0)?, q(1)?, q(2)?)),
+                _ => Err(bad()),
             };
         }
-        let inner = s.strip_prefix("rgba(").or_else(|| s.strip_prefix("rgb(")).and_then(|t| t.strip_suffix(')')).unwrap_or_else(|| panic!("bad colour {s}"));
-        let n: Vec<f64> = inner.split(',').map(|t| t.trim().parse::<f64>().unwrap_or_else(|_| panic!("bad colour {s}"))).collect();
+        let inner = s.strip_prefix("rgba(").or_else(|| s.strip_prefix("rgb(")).and_then(|t| t.strip_suffix(')')).ok_or_else(bad)?;
+        let n = inner.split(',').map(|t| t.trim().parse::<f64>().map_err(|_| bad())).collect::<Result<Vec<f64>, String>>()?;
+        if n.len() < 3 || n.len() > 4 {
+            return Err(bad());
+        }
         let a = if n.len() > 3 { (n[3] * 255.0).round().clamp(0.0, 255.0) as u8 } else { 255 };
-        Col::rgba(n[0].round().clamp(0.0, 255.0) as u8, n[1].round().clamp(0.0, 255.0) as u8, n[2].round().clamp(0.0, 255.0) as u8, a)
+        Ok(Col::rgba(n[0].round().clamp(0.0, 255.0) as u8, n[1].round().clamp(0.0, 255.0) as u8, n[2].round().clamp(0.0, 255.0) as u8, a))
     }
     /// The same colour with its alpha scaled by `k` (a canvas `globalAlpha`).
     pub fn scaled(self, k: f64) -> Col {
@@ -174,17 +184,89 @@ fn table() -> &'static HashMap<String, Coat> {
     })
 }
 
-/// The coat called `name`. An unknown name draws the default coat like the JS (`COATS[o.coat] || COATS[coatName]`), and
-/// says so once on stderr: it is a config error, not something to hide.
+/// The coat called `name`: a built-in one, or a registered `spec:` key. An unknown name draws the default coat like the JS
+/// (`COATS[o.coat] || COATS[coatName]`), and says so once on stderr: it is a config error, not something to hide.
 pub fn coat(name: &str) -> &'static Coat {
     let t = table();
-    t.get(name).unwrap_or_else(|| {
-        static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        if !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
-            eprintln!("cat-engine: unknown coat {name:?}, drawing {DEFAULT_COAT}");
-        }
-        &t[DEFAULT_COAT]
+    if let Some(c) = t.get(name) {
+        return c;
+    }
+    if let Some(c) = specs().lock().unwrap_or_else(|e| e.into_inner()).get(name) {
+        return c;
+    }
+    static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        eprintln!("cat-engine: unknown coat {name:?}, drawing {DEFAULT_COAT}");
+    }
+    &t[DEFAULT_COAT]
+}
+
+/// The registered Story coats, leaked once each (a cat's coat is `&'static`); keyed `spec:<16 hex>`.
+fn specs() -> &'static Mutex<HashMap<String, &'static Coat>> {
+    static S: OnceLock<Mutex<HashMap<String, &'static Coat>>> = OnceLock::new();
+    S.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn raw_coats() -> &'static serde_json::Map<String, Value> {
+    static R: OnceLock<serde_json::Map<String, Value>> = OnceLock::new();
+    R.get_or_init(|| {
+        let v: Value = serde_json::from_str(COATS_JSON).expect("assets/coats.json is not JSON");
+        v.get("coats").and_then(Value::as_object).expect("assets/coats.json has no \"coats\"").clone()
     })
+}
+
+/// The fur palette fields a spec may set (contract C4).
+const PALETTE_KEYS: [&str; 7] = ["fur", "rim", "shadeTop", "shadeBot", "innerEar", "nose", "blush"];
+/// Colours `Coat::from_json` cannot do without.
+const REQUIRED: [&str; 5] = ["fur", "rim", "eye", "lid", "mouth"];
+
+fn fnv1a(s: &str) -> u64 {
+    s.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
+}
+
+/// Registers a Story coat spec (`{"base":..,"palette":{..}}`, contract C4) and returns its `spec:<hex>` key. The base coat
+/// object is merged with the palette (`null` removes a key, a string replaces it), validated without panicking, parsed and
+/// kept for the life of the process. The same spec gives the same key and allocates once.
+pub fn register_spec(spec: &Value) -> Result<String, String> {
+    let base = spec.get("base").and_then(Value::as_str).ok_or("coat spec: missing \"base\"")?;
+    let mut merged = raw_coats().get(base).and_then(Value::as_object).cloned().ok_or_else(|| format!("coat spec: unknown base {base:?}"))?;
+    let empty = serde_json::Map::new();
+    let palette = match spec.get("palette") {
+        None | Some(Value::Null) => &empty,
+        Some(Value::Object(m)) => m,
+        Some(_) => return Err("coat spec: \"palette\" is not an object".to_string()),
+    };
+    for (k, v) in palette {
+        if !PALETTE_KEYS.contains(&k.as_str()) {
+            return Err(format!("coat spec: unknown palette field {k:?}"));
+        }
+        match v {
+            Value::Null => {
+                merged.remove(k);
+            }
+            Value::String(c) => {
+                Col::try_parse(c).map_err(|e| format!("coat spec: {k}: {e}"))?;
+                merged.insert(k.clone(), v.clone());
+            }
+            _ => return Err(format!("coat spec: palette {k} is not a colour string or null")),
+        }
+    }
+    for k in REQUIRED {
+        match merged.get(k).and_then(Value::as_str) {
+            Some(c) => {
+                Col::try_parse(c).map_err(|e| format!("coat spec: {k}: {e}"))?;
+            }
+            None => return Err(format!("coat spec: missing required colour {k}")),
+        }
+    }
+    let canon = serde_json::json!({ "base": base, "palette": palette }).to_string();
+    let key = format!("spec:{:016x}", fnv1a(&canon));
+    let mut reg = specs().lock().unwrap_or_else(|e| e.into_inner());
+    if !reg.contains_key(&key) {
+        let coat: &'static Coat = Box::leak(Box::new(Coat::from_json(&key, &Value::Object(merged))));
+        reg.insert(key.clone(), coat);
+    }
+    Ok(key)
 }
 
 pub fn coat_names() -> Vec<String> {

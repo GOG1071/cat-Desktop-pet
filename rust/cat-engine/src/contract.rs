@@ -149,6 +149,24 @@ pub struct RippleView {
     pub t: f64,
 }
 
+/// Story pickup kinds (contract C2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PickupKind {
+    Cash,
+    Gem,
+}
+
+/// A Story pickup (coin or gem): centre, radius, spin phase and opacity (contract C2, drawn by the render lane).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PickupView {
+    pub x: f64,
+    pub y: f64,
+    pub r: f64,
+    pub kind: PickupKind,
+    pub spin: f64,
+    pub alpha: f64,
+}
+
 /// The toast pill (`pet-app.js:99-105`). `shown_ms` is when it started to show, `hide_ms` when it began to hide.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ToastView {
@@ -163,6 +181,7 @@ pub enum Item {
     Cat(Pose, DrawOpts),
     Yarn(YarnView, bool, bool),
     Ripple(RippleView),
+    Pickup(PickupView),
 }
 
 /// One frame to compose: items sorted back to front (World does the sort), the toast, and the boxes that changed.
@@ -234,4 +253,6 @@ pub struct StepOut {
     pub audio: AudioFrame,
     /// The `{"t":"yarn",...}` stdout line of the JS `syncYarnHitbox` (`pet-app.js:1053-1066`), when it changed.
     pub yarn_msg: Option<serde_json::Value>,
+    /// Story events (`pickup`, `act` lines, contract C2) for the host to write to stdout; empty outside Story.
+    pub story_out: Vec<serde_json::Value>,
 }

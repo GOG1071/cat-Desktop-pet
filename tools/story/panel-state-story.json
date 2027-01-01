@@ -1,0 +1,141 @@
+{
+  "monitors": [
+    {
+      "label": "Monitor 1"
+    }
+  ],
+  "autoStart": false,
+  "vrmModels": [],
+  "hyprland": false,
+  "version": "1.0.0",
+  "catWarnAbove": 20,
+  "settings": {
+    "visible": true,
+    "mode": "follow",
+    "coat": "kitsune",
+    "scale": 0.85,
+    "extraCats": [],
+    "hotkeyModifier": "ctrl",
+    "yarnEnabled": true,
+    "sound": true,
+    "reactClicks": true,
+    "reactScroll": true,
+    "cursorOffset": 0,
+    "hotkeysEnabled": true,
+    "showOutline": false,
+    "showBones": false,
+    "maxFps": 60,
+    "renderer": "",
+    "monitorIndex": 0,
+    "petKind": "cat",
+    "vrmModel": "",
+    "gameMode": "story"
+  },
+  "story": {
+    "available": true,
+    "reason": null,
+    "error": null,
+    "onboarded": true,
+    "cash": 60,
+    "gems": 2,
+    "prices": {
+      "food": 15,
+      "water": 8,
+      "treat": 1
+    },
+    "cats": [
+      {
+        "label": "Cat 1",
+        "sex": "male",
+        "type": "kitsune",
+        "colour": "black",
+        "kitten": false,
+        "grownPct": 100,
+        "needs": {
+          "food": 80,
+          "water": 80,
+          "sleep": 80,
+          "happiness": 70
+        },
+        "asleep": false,
+        "mode": "follow"
+      },
+      {
+        "label": "Cat 2",
+        "sex": "female",
+        "type": "kitsune",
+        "colour": "black",
+        "kitten": false,
+        "grownPct": 100,
+        "needs": {
+          "food": 55,
+          "water": 40,
+          "sleep": 20,
+          "happiness": 35
+        },
+        "asleep": false,
+        "mode": "roam"
+      }
+    ],
+    "types": [
+      {
+        "id": "kitsune",
+        "label": "Kitsune"
+      },
+      {
+        "id": "mochi",
+        "label": "Mochi"
+      },
+      {
+        "id": "calico",
+        "label": "Calico"
+      },
+      {
+        "id": "ragdoll",
+        "label": "Ragdoll"
+      },
+      {
+        "id": "shorthair",
+        "label": "Shorthair"
+      },
+      {
+        "id": "galaxy",
+        "label": "Galaxy"
+      },
+      {
+        "id": "tuxedo",
+        "label": "Tuxedo"
+      },
+      {
+        "id": "mainecoon",
+        "label": "Maine Coon"
+      },
+      {
+        "id": "tabby",
+        "label": "Tabby"
+      },
+      {
+        "id": "plain",
+        "label": "Plain"
+      }
+    ],
+    "colours": [
+      {
+        "id": "black",
+        "label": "Black",
+        "swatch": "#222222"
+      },
+      {
+        "id": "orange",
+        "label": "Orange Tabby",
+        "swatch": "#e8913a"
+      },
+      {
+        "id": "white",
+        "label": "Snow White",
+        "swatch": "#f7f7f5"
+      }
+    ],
+    "notice": null
+  }
+}

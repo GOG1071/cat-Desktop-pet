@@ -1,0 +1,19 @@
+{"dir":"out","line":"{\"t\":\"ready\",\"caps\":[\"story\"]}"}
+{"dir":"in","line":"c {\"silent\":true,\"config\":{\"story\":true,\"mode\":\"follow\",\"speed\":1.0,\"coatSpec\":{\"base\":\"kitsune\",\"palette\":{\"fur\":\"#FFFDF8\",\"rim\":\"#E8D9C6\",\"shadeTop\":\"#F3E6D6\",\"shadeBot\":\"#E2D0BC\",\"innerEar\":\"#F7C9C9\",\"nose\":\"#E89AA5\",\"blush\":\"rgba(255,170,170,0.35)\"}},\"extraCats\":[{\"coat\":\"mainecoon\",\"mode\":\"roam\",\"scale\":0.85,\"spec\":{\"base\":\"mainecoon\",\"palette\":{\"fur\":\"#8A6A4E\",\"rim\":\"#5A4230\",\"shadeTop\":null,\"shadeBot\":null,\"innerEar\":null,\"nose\":null,\"blush\":null}},\"speed\":1.0},{\"coat\":\"shorthair\",\"mode\":\"sleep\",\"scale\":0.4675,\"spec\":{\"base\":\"shorthair\",\"palette\":{\"fur\":\"rgba(186,158,132,1)\",\"rim\":\"rgba(120,96,76,1)\",\"shadeTop\":null,\"shadeBot\":null,\"innerEar\":\"rgba(200,170,160,1)\",\"nose\":null,\"blush\":null}},\"speed\":0.6}]}}"}
+{"dir":"in","line":"a {\"action\":\"storyItem\",\"payload\":{\"id\":1,\"kind\":\"cash\",\"x\":0.25,\"catcher\":null}}"}
+{"dir":"in","line":"a {\"action\":\"storyItem\",\"payload\":{\"id\":2,\"kind\":\"gem\",\"x\":0.6,\"catcher\":1}}"}
+{"dir":"in","line":"a {\"action\":\"storyItem\",\"payload\":{\"id\":3,\"kind\":\"cash\",\"x\":0.9,\"catcher\":0}}"}
+{"dir":"out","line":"{\"t\":\"yarn\",\"balls\":[[300.0,700.0,18.0]],\"pickups\":[[480.5,90.0,22.0],[1150.0,40.0,22.0]]}"}
+{"dir":"out","line":"{\"t\":\"pickup\",\"id\":1,\"ev\":\"caught\",\"by\":\"user\"}"}
+{"dir":"out","line":"{\"t\":\"pickup\",\"id\":2,\"ev\":\"caught\",\"by\":1}"}
+{"dir":"out","line":"{\"t\":\"pickup\",\"id\":3,\"ev\":\"expired\"}"}
+{"dir":"out","line":"{\"t\":\"act\",\"kind\":\"greet\",\"cats\":[0,1]}"}
+{"dir":"out","line":"{\"t\":\"act\",\"kind\":\"play\",\"cats\":[1,2]}"}
+{"dir":"out","line":"{\"t\":\"act\",\"kind\":\"chase\",\"cats\":[0,2]}"}
+{"dir":"out","line":"{\"t\":\"act\",\"kind\":\"pounce\",\"cats\":[2,1]}"}
+{"dir":"out","line":"{\"t\":\"act\",\"kind\":\"steal\",\"cats\":[0,1]}"}
+{"dir":"out","line":"{\"t\":\"act\",\"kind\":\"nap\",\"cats\":[1,2]}"}
+{"dir":"out","line":"{\"t\":\"act\",\"kind\":\"drag\",\"cats\":[0]}"}
+{"dir":"out","line":"{\"t\":\"act\",\"kind\":\"poke\",\"cats\":[1]}"}
+{"dir":"in","line":"a {\"action\":\"toast\",\"payload\":{\"text\":\"A kitten was born!\"}}"}
+{"dir":"in","line":"a {\"action\":\"storyClear\",\"payload\":null}"}

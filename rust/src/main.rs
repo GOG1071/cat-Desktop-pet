@@ -9,9 +9,10 @@ mod hypr_bind;
 mod kwin_cursor;
 mod overlay;
 mod platform;
+mod story_wire;
 mod updater;
 
-use config::{COATS, MAX_EXTRA_CATS, MODES, Settings};
+use config::{COATS, MODES, Settings};
 use input_hook::HookEvent;
 use overlay::Overlay;
 use platform::RectPx;
@@ -20,6 +21,7 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
 use std::time::Instant;
+use story_wire::{DigitGate, StoryWire, EXTRA_ADD, EXTRA_CLEAR};
 
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
@@ -44,6 +46,8 @@ enum UserEvent {
     Updater(String),
     TrayClick,
     MenuAction(MenuId),
+    /// Once a second: steps the Story model while Story mode runs.
+    StoryTick,
 }
 
 fn log_line(log_path: &PathBuf, msg: &str) {
@@ -62,10 +66,6 @@ fn load_tray_icon(coat: &str) -> Icon {
     Icon::from_rgba([234u8, 183, 60, 255].repeat(16 * 16), 16, 16).unwrap()
 }
 
-/// trigger_digit codes past the 1-9 hotkeys.
-const EXTRA_ADD: u8 = 100;
-const EXTRA_CLEAR: u8 = 101;
-
 struct MenuIds {
     open_panel: MenuId,
     toss_yarn: MenuId,
@@ -77,7 +77,8 @@ struct MenuIds {
     quit: MenuId,
 }
 
-fn build_tray_menu(settings: &Settings) -> (Menu, MenuIds) {
+fn build_tray_menu(settings: &Settings, story_on: bool) -> (Menu, MenuIds) {
+    let items = story_wire::tray_items(settings, story_on);
     let status_text = if !settings.visible {
         "○  Cat is hidden"
     } else if settings.mode == "roam" {
@@ -101,11 +102,11 @@ fn build_tray_menu(settings: &Settings) -> (Menu, MenuIds) {
     let m_status = MenuItem::new(status_text, false, None);
     let m_panel = MenuItem::new("Open quick panel (1–9)", true, None);
     let m_yarn = MenuItem::new("Toss a new yarn ball", true, None);
-    let m_coat = MenuItem::new("Change coat", true, None);
+    let m_coat = MenuItem::new("Change coat", items.change_coat, None);
     let m_mode = MenuItem::new("Change mode (Follow / Roam / Sleep)", true, None);
     let m_vis = MenuItem::new(&vis_label, true, None);
-    let m_extra = MenuItem::new("Add another cat (+1 Pet)", settings.extra_cats.len() < MAX_EXTRA_CATS, None);
-    let m_remove = MenuItem::new("Remove extra cats", !settings.extra_cats.is_empty(), None);
+    let m_extra = MenuItem::new("Add another cat (+1 Pet)", items.add_cat, None);
+    let m_remove = MenuItem::new("Remove extra cats", items.remove_cats, None);
     let m_quit = MenuItem::new("Quit Cat Cursor Pet", true, None);
 
     let ids = MenuIds {
@@ -200,8 +201,8 @@ fn hypr_bind_available() -> bool { hypr_bind::is_hyprland() }
 #[cfg(not(target_os = "linux"))]
 fn hypr_bind_available() -> bool { false }
 
-fn push_panel_state(wv: &WebView, settings: &Settings) {
-    let st = json!({
+fn push_panel_state(wv: &WebView, settings: &Settings, wire: &StoryWire) {
+    let mut st = json!({
         "settings": settings,
         "monitors": platform::monitor_list_json(),
         "autoStart": config::get_autostart_enabled(),
@@ -209,6 +210,7 @@ fn push_panel_state(wv: &WebView, settings: &Settings) {
         "hyprland": cfg!(target_os = "linux") && hypr_bind_available(),
         "version": updater::VERSION,
     });
+    wire.add_panel_state(&mut st);
     if let Ok(s) = serde_json::to_string(&st) {
         let _ = wv.evaluate_script(&format!("window.__panelState&&window.__panelState({})", s));
     }
@@ -340,6 +342,12 @@ fn main() {
     }
     let allow_multi = args.iter().any(|a| a == "--multi");
     let show_panel_on_start = args.iter().any(|a| a == "--show-panel");
+    // Test aid: N seconds of story time per second, a fresh onboarding at pity 9, and no saves at all (as --multi).
+    let story_speed: Option<f64> = args.iter().position(|a| a == "--story-speed")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|n| n.parse::<f64>().ok())
+        .filter(|n| n.is_finite() && *n > 0.0);
+    let no_save = allow_multi || story_speed.is_some();
 
     if !platform::acquire_single_instance(allow_multi) {
         // Already running: `--show-panel` (the launcher entry, or a compositor key) opens its panel.
@@ -410,6 +418,16 @@ fn main() {
         MenuEvent::set_event_handler(Some(move |ev: MenuEvent| {
             let _ = p.send_event(UserEvent::MenuAction(ev.id));
         }));
+    }
+
+    {
+        let p = proxy.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            if p.send_event(UserEvent::StoryTick).is_err() {
+                break;
+            }
+        });
     }
 
     let wv_data = data_dir.join("webview2");
@@ -486,7 +504,8 @@ fn main() {
     log_line(&log_path, "Panel WebView built OK.");
 
     // 3. System Tray / macOS Menu Bar Icon
-    let (menu, mut menu_ids) = build_tray_menu(&settings);
+    let mut wire = StoryWire::new(data_dir.clone(), log_path.clone(), !allow_multi, story_speed);
+    let (menu, mut menu_ids) = build_tray_menu(&settings, wire.mode_on(&settings));
     let tray: Option<TrayIcon> = TrayIconBuilder::new()
         .with_tooltip("Cat Cursor Pet (Rust) — Click to open the panel")
         .with_icon(load_tray_icon(&settings.coat))
@@ -504,7 +523,7 @@ fn main() {
     // Re-detect resolution / monitor plug / taskbar changes every few seconds (cheap EnumDisplayMonitors).
     let mut last_bounds_check = Instant::now();
 
-    let show_quick_panel = |panel_win: &Window, panel_wv: &WebView, settings: &Settings, opened_at: &mut Instant| {
+    let show_quick_panel = |panel_win: &Window, panel_wv: &WebView, settings: &Settings, wire: &StoryWire, opened_at: &mut Instant| {
         platform::position_quick_panel(panel_win);
         // Make the WebView exactly fill the panel window (otherwise it can overflow right/bottom and get clipped).
         let inner = panel_win.inner_size();
@@ -514,7 +533,7 @@ fn main() {
         });
         panel_win.set_visible(true);
         panel_win.set_focus();
-        push_panel_state(panel_wv, settings);
+        push_panel_state(panel_wv, settings, wire);
         *opened_at = Instant::now();
     };
 
@@ -546,6 +565,7 @@ fn main() {
             () => {{
                 pet_ready = false;
                 input_hook::set_yarn_hitboxes(&[]);
+                wire.on_overlay_restart();
                 overlay_gen += 1;
                 // A web context accepts the pet:// protocol once, so the next GTK3 web view needs a new
                 // one. Only then: every context keeps its own WebKit processes.
@@ -567,15 +587,20 @@ fn main() {
                            menu_ids: &mut MenuIds,
                            overlay: &Overlay,
                            panel_wv: &WebView,
+                           wire: &mut StoryWire,
                            pet_ready: bool| {
             let prev_coat = settings.coat.clone();
+            let was_story = wire.mode_on(settings);
             settings.apply_patch(patch);
+            let mode_fx = wire.on_mode_switch(was_story, settings, story_wire::now_unix_ms());
             #[cfg(target_os = "linux")]
             platform::set_follow_cursor_display(settings.mode == "follow");
-            config::save_settings(&data_dir, settings, allow_multi);
+            config::save_settings(&data_dir, settings, no_save);
 
             if !settings.visible || !settings.yarn_enabled {
-                input_hook::set_yarn_hitboxes(&[]);
+                // Story pickups stay clickable with yarn off.
+                let keep: &[(i32, i32, i32)] = if settings.visible { wire.pickup_boxes() } else { &[] };
+                input_hook::set_yarn_hitboxes(keep);
             }
             input_hook::set_hotkey_config(
                 settings.hotkeys_enabled,
@@ -586,14 +611,15 @@ fn main() {
                 if settings.coat != prev_coat {
                     let _ = tr.set_icon(Some(load_tray_icon(&settings.coat)));
                 }
-                let (new_menu, new_ids) = build_tray_menu(settings);
+                let (new_menu, new_ids) = build_tray_menu(settings, wire.mode_on(settings));
                 tr.set_menu(Some(Box::new(new_menu)));
                 *menu_ids = new_ids;
             }
             if pet_ready {
-                overlay.eval_config(settings, toast.as_deref(), false);
+                story_wire::run_effects(mode_fx, overlay, settings, wire, true);
+                story_wire::push_overlay_config(overlay, settings, wire, toast.as_deref(), false);
             }
-            push_panel_state(panel_wv, settings);
+            push_panel_state(panel_wv, settings, wire);
         };
 
         let trigger_digit = |digit: u8,
@@ -602,28 +628,36 @@ fn main() {
                              menu_ids: &mut MenuIds,
                              overlay: &Overlay,
                              panel_wv: &WebView,
+                             wire: &mut StoryWire,
                              pet_ready: bool| {
+            // In Story the Story rules own the coat, the mode and the cat list.
+            match story_wire::digit_gate(digit, wire.mode_on(settings)) {
+                DigitGate::Run => {}
+                DigitGate::Toast(text) => {
+                    if pet_ready { overlay.eval_action("toast", Some(json!({ "text": text }))); }
+                    return;
+                }
+                DigitGate::Ignore => return,
+            }
             match digit {
                 // Not hotkeys: the tray and panel use these to add a cat to the overlay or clear the extras.
                 EXTRA_ADD => match settings.with_extra_cat() {
-                    Some(list) => apply_patch(&json!({ "extraCats": list }), Some("Another cat joined!".to_string()), settings, tray, menu_ids, overlay, panel_wv, pet_ready),
-                    None => if pet_ready {
-                        overlay.eval_action("toast", Some(json!({ "text": format!("That's {} extra cats already", MAX_EXTRA_CATS) })));
-                    },
+                    Some(list) => apply_patch(&json!({ "extraCats": list }), Some("Another cat joined!".to_string()), settings, tray, menu_ids, overlay, panel_wv, wire, pet_ready),
+                    None => {}
                 },
-                EXTRA_CLEAR => apply_patch(&json!({ "extraCats": [] }), Some("Back to one cat".to_string()), settings, tray, menu_ids, overlay, panel_wv, pet_ready),
+                EXTRA_CLEAR => apply_patch(&json!({ "extraCats": [] }), Some("Back to one cat".to_string()), settings, tray, menu_ids, overlay, panel_wv, wire, pet_ready),
                 1 => { if pet_ready { overlay.eval_action("meow", Some(json!({ "loud": 1 }))); } }
                 2 => { if pet_ready { overlay.eval_action("purr", None); } }
                 3 => { if pet_ready { overlay.eval_action("spinFall", None); } }
                 4 => { if pet_ready { overlay.eval_action("stretch", None); } }
                 5 => {
-                    apply_patch(&json!({ "yarnEnabled": true }), None, settings, tray, menu_ids, overlay, panel_wv, pet_ready);
+                    apply_patch(&json!({ "yarnEnabled": true }), None, settings, tray, menu_ids, overlay, panel_wv, wire, pet_ready);
                     if pet_ready { overlay.eval_action("tossYarn", None); }
                 }
                 6 => {
                     let idx = COATS.iter().position(|c| c.key == settings.coat).unwrap_or(0);
                     let next = &COATS[(idx + 1) % COATS.len()];
-                    apply_patch(&json!({ "coat": next.key }), Some(format!("Switched to {}", next.label)), settings, tray, menu_ids, overlay, panel_wv, pet_ready);
+                    apply_patch(&json!({ "coat": next.key }), Some(format!("Switched to {}", next.label)), settings, tray, menu_ids, overlay, panel_wv, wire, pet_ready);
                 }
                 7 => {
                     let idx = MODES.iter().position(|&m| m == settings.mode).unwrap_or(0);
@@ -633,13 +667,13 @@ fn main() {
                         "sleep" => "Mode: Sleep Zzz",
                         _ => "Mode: Follow cursor",
                     };
-                    apply_patch(&json!({ "mode": next_mode }), Some(msg.to_string()), settings, tray, menu_ids, overlay, panel_wv, pet_ready);
+                    apply_patch(&json!({ "mode": next_mode }), Some(msg.to_string()), settings, tray, menu_ids, overlay, panel_wv, wire, pet_ready);
                 }
                 8 => { if pet_ready { overlay.eval_action("loading", None); } }
                 9 => {
                     let next_vis = !settings.visible;
                     let msg = if next_vis { Some("The cat is back!".to_string()) } else { None };
-                    apply_patch(&json!({ "visible": next_vis }), msg, settings, tray, menu_ids, overlay, panel_wv, pet_ready);
+                    apply_patch(&json!({ "visible": next_vis }), msg, settings, tray, menu_ids, overlay, panel_wv, wire, pet_ready);
                 }
                 _ => {}
             }
@@ -729,7 +763,7 @@ fn main() {
                         let here = vec![target_bounds.x, target_bounds.y, target_bounds.w, target_bounds.h];
                         if pet_ready && settings.monitor_index == 0 && settings.last_monitor != here {
                             settings.last_monitor = here;
-                            config::save_settings(&data_dir, &settings, allow_multi);
+                            config::save_settings(&data_dir, &settings, no_save);
                         }
                     }
                     if pet_ready {
@@ -791,11 +825,11 @@ fn main() {
                     if panel_win.is_visible() && panel_win.is_focused() {
                         panel_win.set_visible(false);
                     } else {
-                        show_quick_panel(&panel_win, &panel_wv, &settings, &mut panel_opened_at);
+                        show_quick_panel(&panel_win, &panel_wv, &settings, &wire, &mut panel_opened_at);
                     }
                 }
                 HookEvent::Hotkey(digit) => {
-                    trigger_digit(digit, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready);
+                    trigger_digit(digit, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, &mut wire, pet_ready);
                 }
             },
             Event::UserEvent(UserEvent::PetIpc(body)) => {
@@ -803,6 +837,14 @@ fn main() {
                     match v.get("t").and_then(|x| x.as_str()) {
                         Some("ready") => {
                             pet_ready = true;
+                            // Every ready line replaces the caps: a restart that fell back to the WebKit helper turns Story off.
+                            wire.set_caps(story_model::proto::ready_caps(&body).unwrap_or_default());
+                            wire.ensure_loaded(&settings, story_wire::now_unix_ms());
+                            if let Some(tr) = &tray {
+                                let (new_menu, new_ids) = build_tray_menu(&settings, wire.mode_on(&settings));
+                                tr.set_menu(Some(Box::new(new_menu)));
+                                menu_ids = new_ids;
+                            }
                             overlay.set_visible(true);
                             reapply_budget = 3;
                             apply_bounds(&overlay, &settings, &mut target_bounds, &mut current_bounds, true, &log_path);
@@ -822,12 +864,12 @@ fn main() {
                             if let Some(n) = fallback_notice.take() {
                                 toast = n;
                             }
-                            overlay.eval_config(&settings, Some(&toast), false);
+                            story_wire::push_overlay_config(&overlay, &settings, &wire, Some(&toast), false);
                             if let Some((cx, cy)) = platform::get_cursor_pos() {
                                 overlay.eval_fast(&format!("m:{},{}", cx, cy));
                             }
                             if show_panel_on_start && first_start {
-                                show_quick_panel(&panel_win, &panel_wv, &settings, &mut panel_opened_at);
+                                show_quick_panel(&panel_win, &panel_wv, &settings, &wire, &mut panel_opened_at);
                             }
                             log_line(&log_path, "PET READY! Overlay shown & click-through.");
                         }
@@ -854,15 +896,23 @@ fn main() {
                         Some("overlayExit") if renderer_before_switch.is_some() => {
                             let failed = std::mem::replace(&mut settings.renderer, renderer_before_switch.take().unwrap_or_default());
                             log_line(&log_path, &format!("Renderer {:?} failed to start; back to {:?}", failed, settings.renderer));
-                            config::save_settings(&data_dir, &settings, allow_multi);
+                            config::save_settings(&data_dir, &settings, no_save);
                             restart_overlay!();
-                            push_panel_state(&panel_wv, &settings);
+                            push_panel_state(&panel_wv, &settings, &wire);
                         }
                         Some("overlayExit") => {
                             log_line(&log_path, "The overlay process exited; quitting.");
                             input_hook::stop();
                             *control_flow = ControlFlow::Exit;
                         }
+                        Some("pickup" | "act") => match story_model::proto::decode(&body) {
+                            Ok(Some(ev)) => {
+                                let fx = wire.on_event(&settings, &ev, story_wire::now_unix_ms());
+                                story_wire::run_effects(fx, &overlay, &settings, &wire, pet_ready);
+                            }
+                            Ok(None) => {}
+                            Err(e) => log_line(&log_path, &format!("story: bad helper line ({e}): {}", body.chars().take(200).collect::<String>())),
+                        },
                         Some("log") => {
                             let msg = v.get("msg").and_then(|x| x.as_str()).unwrap_or("");
                             log_line(&log_path, &format!("[js] {}", msg.chars().take(400).collect::<String>()));
@@ -882,6 +932,9 @@ fn main() {
                             if !settings.visible || !settings.yarn_enabled {
                                 balls.clear();
                             }
+                            // Story pickups are clickable even with yarn off; they are merged AFTER the yarn-off clear.
+                            let yarn_count = balls.len();
+                            balls.extend(wire.pickups_from(&v, &settings));
                             let cw = v.get("cw").and_then(|x| x.as_f64()).unwrap_or(1.0).max(1.0);
                             let ch = v.get("ch").and_then(|x| x.as_f64()).unwrap_or(1.0).max(1.0);
                             let sx = (current_bounds.w as f64) / cw;
@@ -892,6 +945,7 @@ fn main() {
                                 (r * sx.max(sy)).round().max(12.0) as i32,
                             )).collect();
                             input_hook::set_yarn_hitboxes(&desktop);
+                            wire.set_pickup_boxes(desktop[yarn_count..].to_vec());
                             #[cfg(target_os = "linux")]
                             {
                                 let local: Vec<(i32, i32, i32)> = balls.iter()
@@ -907,7 +961,7 @@ fn main() {
             Event::UserEvent(UserEvent::PanelIpc(body)) => {
                 if let Ok(v) = serde_json::from_str::<Value>(&body) {
                     match v.get("t").and_then(|x| x.as_str()) {
-                        Some("getState") => push_panel_state(&panel_wv, &settings),
+                        Some("getState") => push_panel_state(&panel_wv, &settings, &wire),
                         Some("metrics") => {
                             let r = platform::get_window_rect(&panel_win);
                             log_line(&log_path, &format!("Panel metrics: css={}x{} dpr={} window={:?}",
@@ -917,8 +971,15 @@ fn main() {
                         }
                         Some("digit") => {
                             if let Some(d) = v.get("digit").and_then(|x| x.as_u64()) {
-                                trigger_digit(d as u8, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready);
+                                trigger_digit(d as u8, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, &mut wire, pet_ready);
                             }
+                        }
+                        Some("story") => {
+                            let op = v.get("op").and_then(|x| x.as_str()).unwrap_or("");
+                            let args = v.get("args").cloned().unwrap_or(Value::Null);
+                            let fx = wire.panel_op(&settings, op, &args, story_wire::now_unix_ms());
+                            story_wire::run_effects(fx, &overlay, &settings, &wire, pet_ready);
+                            push_panel_state(&panel_wv, &settings, &wire);
                         }
                         Some("update") => {
                             if let Some(patch) = v.get("patch") {
@@ -940,7 +1001,7 @@ fn main() {
                                 let old_renderer = settings.renderer.clone();
                                 #[cfg(target_os = "linux")]
                                 let old_wanted = overlay::helper::Backend::wanted(&settings.renderer, &settings.pet_kind);
-                                apply_patch(patch, toast, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready);
+                                apply_patch(patch, toast, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, &mut wire, pet_ready);
                                 // X11 always draws with GTK3, so there is nothing to switch there.
                                 #[cfg(target_os = "linux")]
                                 if settings.renderer != old_renderer && platform::uses_layer_shell() {
@@ -963,7 +1024,7 @@ fn main() {
                         Some("monitor") => {
                             if let Some(idx) = v.get("index").and_then(|x| x.as_u64()) {
                                 settings.monitor_index = idx as usize;
-                                config::save_settings(&data_dir, &settings, allow_multi);
+                                config::save_settings(&data_dir, &settings, no_save);
                                 reapply_budget = 3;
                                 apply_bounds(&overlay, &settings, &mut target_bounds, &mut current_bounds, pet_ready, &log_path);
                                 let msg = if idx == 0 {
@@ -971,8 +1032,8 @@ fn main() {
                                 } else {
                                     format!("Moved to monitor {}", idx)
                                 };
-                                if pet_ready { overlay.eval_config(&settings, Some(&msg), false); }
-                                push_panel_state(&panel_wv, &settings);
+                                if pet_ready { story_wire::push_overlay_config(&overlay, &settings, &wire, Some(&msg), false); }
+                                push_panel_state(&panel_wv, &settings, &wire);
                             }
                         }
                         Some("autostart") => {
@@ -983,7 +1044,7 @@ fn main() {
                                         "text": if en { "Launch at startup enabled" } else { "Launch at startup disabled" }
                                     })));
                                 }
-                                push_panel_state(&panel_wv, &settings);
+                                push_panel_state(&panel_wv, &settings, &wire);
                             }
                         }
                         #[cfg(target_os = "linux")]
@@ -1008,14 +1069,23 @@ fn main() {
                         Some("drag") => {
                             let _ = panel_win.drag_window();
                         }
-                        Some("extra") => trigger_digit(EXTRA_ADD, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready),
-                        Some("clearExtra") => trigger_digit(EXTRA_CLEAR, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready),
+                        Some("extra") => trigger_digit(EXTRA_ADD, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, &mut wire, pet_ready),
+                        Some("clearExtra") => trigger_digit(EXTRA_CLEAR, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, &mut wire, pet_ready),
                         Some("quit") => {
                             input_hook::stop();
                             *control_flow = ControlFlow::Exit;
                         }
                         _ => {}
                     }
+                }
+            }
+            Event::UserEvent(UserEvent::StoryTick) => {
+                let fx = wire.tick(&settings, Instant::now(), story_wire::now_unix_ms());
+                let acted = !fx.is_empty();
+                story_wire::run_effects(fx, &overlay, &settings, &wire, pet_ready);
+                // Keep an open panel's bars moving: at once after a change, else every 5 s.
+                if wire.mode_on(&settings) && panel_win.is_visible() && (acted || wire.tick_count % 5 == 0) {
+                    push_panel_state(&panel_wv, &settings, &wire);
                 }
             }
             Event::UserEvent(UserEvent::Updater(body)) => {
@@ -1030,30 +1100,34 @@ fn main() {
                 if panel_win.is_visible() {
                     panel_win.set_visible(false);
                 } else {
-                    show_quick_panel(&panel_win, &panel_wv, &settings, &mut panel_opened_at);
+                    show_quick_panel(&panel_win, &panel_wv, &settings, &wire, &mut panel_opened_at);
                 }
             }
             Event::UserEvent(UserEvent::MenuAction(id)) => {
                 if id == menu_ids.open_panel {
-                    show_quick_panel(&panel_win, &panel_wv, &settings, &mut panel_opened_at);
+                    show_quick_panel(&panel_win, &panel_wv, &settings, &wire, &mut panel_opened_at);
                 } else if id == menu_ids.toss_yarn {
-                    trigger_digit(5, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready);
+                    trigger_digit(5, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, &mut wire, pet_ready);
                 } else if id == menu_ids.next_coat {
-                    trigger_digit(6, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready);
+                    trigger_digit(6, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, &mut wire, pet_ready);
                 } else if id == menu_ids.next_mode {
-                    trigger_digit(7, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready);
+                    trigger_digit(7, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, &mut wire, pet_ready);
                 } else if id == menu_ids.toggle_vis {
-                    trigger_digit(9, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready);
+                    trigger_digit(9, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, &mut wire, pet_ready);
                 } else if id == menu_ids.spawn_extra {
-                    trigger_digit(EXTRA_ADD, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready);
+                    trigger_digit(EXTRA_ADD, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, &mut wire, pet_ready);
                 } else if id == menu_ids.remove_extras {
-                    trigger_digit(EXTRA_CLEAR, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, pet_ready);
+                    trigger_digit(EXTRA_CLEAR, &mut settings, &tray, &mut menu_ids, &overlay, &panel_wv, &mut wire, pet_ready);
                 } else if id == menu_ids.quit {
                     input_hook::stop();
                     *control_flow = ControlFlow::Exit;
                 }
             }
             _ => {}
+        }
+        // Every quit path sets ControlFlow::Exit: one place to save the story.
+        if matches!(*control_flow, ControlFlow::Exit) {
+            wire.save_now(story_wire::now_unix_ms());
         }
     });
 }

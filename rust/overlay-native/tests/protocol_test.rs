@@ -57,7 +57,7 @@ fn yarn_circle_becomes_two_px_strips_like_overlay_gtk4() {
 
 #[test]
 fn envelopes_are_one_json_object_per_line() {
-    assert_eq!(READY_LINE, r#"{"t":"ready"}"#);
+    assert_eq!(READY_LINE, r#"{"t":"ready","caps":["story"]}"#);
     let l = log_line("a \"quoted\"\nline");
     assert!(!l.contains('\n'));
     let v: serde_json::Value = serde_json::from_str(&l).unwrap();

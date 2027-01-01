@@ -16,6 +16,7 @@ impl World {
         let sc = self.pets[pi].scale;
         let cur = self.pets[pi].frame_cat.as_ref().map_or((x, y), |c| c.hotspot);
         let pace_at = now + 1500.0 + self.rnd() * 2500.0;
+        let speed = speed * self.pets[pi].speed;
         let roam = &mut self.pets[pi].roam;
         roam.cur = Some(cur);
         roam.goal = Some(Goal { x, y, speed: speed * sc, pace_at });
@@ -29,7 +30,7 @@ impl World {
             return;
         }
         if now > goal.pace_at {
-            goal.speed = self.roam_pace() * sc;
+            goal.speed = self.roam_pace() * sc * self.pets[pi].speed;
             goal.pace_at = now + 1500.0 + self.rnd() * 2500.0;
         }
         let (dx, dy) = (goal.x - cur.0, goal.y - cur.1);
@@ -74,13 +75,16 @@ impl World {
         p.roam.napping = false;
         p.roam.chasing_yarn = false;
         let h = p.frame_cat.as_ref().map_or_else(|| p.yarn.center(), |c| c.hotspot);
-        p.fetch = Some(Fetch { cur: h, speed: ROAM_TROT * p.scale, then });
+        p.fetch = Some(Fetch { cur: h, speed: ROAM_TROT * p.scale * p.speed, then, target: None });
     }
 
     pub(crate) fn step_fetch(&mut self, pi: usize, dt: f64, now: f64) {
+        if pi == 0 {
+            self.story_tick(dt);
+        }
         let Some(mut f) = self.pets[pi].fetch else { return };
         let sc = self.pets[pi].scale;
-        let o = self.pets[pi].yarn.center();
+        let o = f.target.unwrap_or_else(|| self.pets[pi].yarn.center());
         if self.pets[pi].frame_cat.as_ref().map_or(true, |c| c.away <= 40.0 * sc) {
             let (dx, dy) = (o.0 - f.cur.0, o.1 - f.cur.1);
             let (d, s) = (dx.hypot(dy), f.speed * dt);
@@ -140,7 +144,7 @@ impl World {
         if if trot { d < FOLLOW_WALK_BELOW * sc } else { d > FOLLOW_TROT_FROM * sc } {
             self.pets[pi].follow_trot = !trot;
         }
-        let step = (if self.pets[pi].follow_trot { ROAM_TROT } else { ROAM_WALK }) * sc * dt;
+        let step = (if self.pets[pi].follow_trot { ROAM_TROT } else { ROAM_WALK }) * sc * dt * self.pets[pi].speed;
         if d <= step {
             f = dest;
         } else {

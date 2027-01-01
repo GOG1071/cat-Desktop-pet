@@ -61,7 +61,11 @@ impl World {
         } else {
             Vec::new()
         };
+        let pickups: Vec<[f64; 3]> = if self.cfg.story.on && self.cfg.visible { self.story_pickup_boxes() } else { Vec::new() };
+        let prev_p = &self.cfg.story.last_sent;
+        let pickups_moved = prev_p.len() != pickups.len() || pickups.iter().zip(prev_p).any(|(b, p)| (0..3).any(|k| (b[k] - p[k]).abs() >= 2.0));
         let moved = force
+            || pickups_moved
             || match &self.last_sent_balls {
                 None => true,
                 Some(prev) => prev.len() != balls.len() || balls.iter().zip(prev).any(|(b, p)| (0..3).any(|k| (b[k] - p[k]).abs() >= 2.0)),
@@ -70,8 +74,13 @@ impl World {
             return;
         }
         self.last_sent_balls = Some(balls.clone());
+        self.cfg.story.last_sent = pickups.clone();
         let first = balls.first().copied().unwrap_or([0.0; 3]);
-        self.yarn_msg = Some(json!({ "t": "yarn", "x": first[0], "y": first[1], "r": first[2], "balls": balls, "cw": self.w, "ch": self.h }));
+        let mut msg = json!({ "t": "yarn", "x": first[0], "y": first[1], "r": first[2], "balls": balls, "cw": self.w, "ch": self.h });
+        if self.cfg.story.on {
+            msg["pickups"] = json!(pickups);
+        }
+        self.yarn_msg = Some(msg);
     }
 
     /// The yarn this cat carries follows its paws (or the cursor, while it trots over to fetch it).
@@ -168,24 +177,48 @@ impl World {
     }
 
     fn sync_extra_pets(&mut self, list: &[Value]) {
-        let want: Vec<(String, Option<&str>, Option<f64>)> = list
+        let story = self.cfg.story.on;
+        // (coat key or base, mode, scale, spec, speed)
+        type Want<'a> = (String, Option<&'a str>, Option<f64>, Option<&'a Value>, Option<f64>);
+        let want: Vec<Want> = list
             .iter()
             .filter_map(|c| match c {
-                Value::String(s) => Some((s.clone(), None, None)),
-                Value::Object(o) => o.get("coat").and_then(|v| v.as_str()).map(|s| (s.to_string(), o.get("mode").and_then(|v| v.as_str()), o.get("scale").and_then(|v| v.as_f64()))),
+                Value::String(s) => Some((s.clone(), None, None, None, None)),
+                Value::Object(o) => o.get("coat").and_then(|v| v.as_str()).map(|s| {
+                    let spec = if story { o.get("spec").filter(|v| v.is_object()) } else { None };
+                    (s.to_string(), o.get("mode").and_then(|v| v.as_str()), o.get("scale").and_then(|v| v.as_f64()), spec, o.get("speed").and_then(|v| v.as_f64()))
+                }),
+                _ if story => Some((String::new(), None, None, None, None)), // keep the slot: the default coat is drawn
                 _ => None,
             })
-            .filter(|c| coat_known(&c.0))
-            .take(MAX_PETS - 1)
+            .filter(|c| story || coat_known(&c.0))
             .collect();
+        // Story: the index is the identity, so an entry is never dropped; a coat key (spec or base) is resolved here.
+        let mut warns: Vec<String> = Vec::new();
+        let mut keys: Vec<String> = Vec::new();
+        for w in want.iter() {
+            if !story {
+                keys.push(w.0.clone());
+                continue;
+            }
+            let (k, warn) = self.story_coat(&w.0, w.3);
+            keys.push(k.clone());
+            if let Some(m) = warn {
+                warns.push(m);
+            }
+        }
         while self.pets.len() - 1 > want.len() {
             self.pets.pop();
         }
-        for (i, (coat, mode, scale)) in want.iter().enumerate() {
+        for (i, (_, mode, scale, _, speed)) in want.iter().enumerate() {
+            let coat = &keys[i];
             let mode = if *mode == Some("sleep") { Mode::Sleep } else { Mode::Roam };
             let scale = match scale { Some(s) if *s > 0.2 => *s, _ => self.cfg.scale };
             if i + 1 >= self.pets.len() {
-                let n = self.make_pet(coat, Some(mode), scale);
+                let mut n = self.make_pet(coat, Some(mode), scale);
+                if story {
+                    n.speed = speed.map_or(1.0, |s| clamp(s, 0.1, 2.0));
+                }
                 self.pets.push(n);
                 if !self.pets[0].spawn_pending {
                     let at = self.near_main();
@@ -195,6 +228,9 @@ impl World {
                 continue;
             }
             let pi = i + 1;
+            if story {
+                self.pets[pi].speed = speed.map_or(1.0, |s| clamp(s, 0.1, 2.0));
+            }
             self.pets[pi].coat = coat.clone();
             if (self.pets[pi].scale - scale).abs() > 1e-3 {
                 let (w, h) = (self.w, self.h);
@@ -209,6 +245,9 @@ impl World {
                 self.apply_mode_to(pi, Some(prev));
             }
         }
+        for m in warns {
+            self.story_log(m);
+        }
         self.sync_yarn_hitbox(true);
     }
 
@@ -217,10 +256,30 @@ impl World {
             return;
         }
         let (w, h) = (self.w, self.h);
+        if let Some(on) = next.get("story").and_then(|v| v.as_bool()) {
+            if on {
+                self.cfg.story.on = true;
+            } else if self.cfg.story.on {
+                self.story_off();
+            }
+        }
         if let Some(c) = next.get("coat").and_then(|v| v.as_str()) {
             if coat_known(c) {
                 self.cfg.coat = c.to_string();
                 self.pets[0].coat = c.to_string();
+            }
+        }
+        if self.cfg.story.on {
+            if let Some(spec) = next.get("coatSpec").filter(|v| v.is_object()) {
+                let base = spec.get("base").and_then(|v| v.as_str()).unwrap_or("");
+                let (key, warn) = self.story_coat(base, Some(spec));
+                self.pets[0].coat = key;
+                if let Some(m) = warn {
+                    self.story_log(m);
+                }
+            }
+            if let Some(s) = next.get("speed").and_then(|v| v.as_f64()) {
+                self.pets[0].speed = clamp(s, 0.1, 2.0);
             }
         }
         if let Some(s) = next.get("scale").and_then(|v| v.as_f64()).filter(|s| *s > 0.2) {
@@ -336,6 +395,8 @@ impl World {
                 self.start_yarn_demo(0);
                 self.show_toast("The cat is hugging the yarn!");
             }
+            "storyItem" => self.story_item(payload),
+            "storyClear" => self.story_clear(),
             "toast" => {
                 if let Some(t) = payload.get("text").and_then(|v| v.as_str()) {
                     self.show_toast(t);
@@ -350,6 +411,7 @@ impl World {
         if self.cat_is_far(qi, p.0, p.1) {
             self.pets[qi].held_yarn = Some(Held { t: 0.0, is_demo: false, free_carry: true, fetching: true, t0: Some(now), x0: p.0, y0: p.1 });
             self.start_fetch(qi, Then::Grab);
+            self.story_act("drag", &[qi]);
             return;
         }
         self.with_cat(qi, |c| c.cancel());
@@ -357,6 +419,7 @@ impl World {
         let (r, s) = (self.pets[qi].yarn.b.r, self.pets[qi].scale);
         let grabbed = self.with_cat(qi, |c| c.grab((r * 1.45) / s, r * ce(), None, None));
         self.pets[qi].held_yarn = Some(Held { t: 0.0, is_demo: false, free_carry: !grabbed, fetching: false, t0: Some(now), x0: p.0, y0: p.1 });
+        self.story_act("drag", &[qi]);
     }
 
     fn release_yarn(&mut self, qi: usize, now: f64) {
@@ -484,6 +547,7 @@ impl World {
                         d.active = true;
                         self.left_drag = Some(d);
                         self.with_cat(0, |c| c.grab(18.0, 0.0, None, None));
+                        self.story_act("drag", &[0]);
                     }
                     if d.active {
                         self.pets[0].follow_dest = Some(p);
@@ -509,6 +573,10 @@ impl World {
             return;
         }
         self.sound.init();
+        // Story: a pickup under the press is taken first, yarn on or off, and no cat sees the press.
+        if (btn == 0.0 || btn == 1.0) && self.story_click(p.0, p.1) {
+            return;
+        }
         if btn == 0.0 && self.cfg.yarn_enabled && (flag == 2.0 || flag == 1.0) {
             if let Some(q) = self.yarn_at(p.0, p.1, flag == 2.0) {
                 self.left_drag = None;
@@ -518,6 +586,7 @@ impl World {
         }
         if btn == 1.0 && self.cfg.yarn_enabled && flag == 2.0 {
             let Some(q) = self.yarn_at(p.0, p.1, true) else { return };
+            self.story_act("poke", &[q]);
             self.end_yarn_demo(q);
             let ang = self.rnd() * TAU;
             self.pets[q].yarn.push(ang.cos() * 520.0, ang.sin() * 520.0, 240.0);
@@ -540,6 +609,7 @@ impl World {
             if btn == 0.0 {
                 self.left_drag = Some(LeftDrag { x0: p.0, y0: p.1, active: false });
             }
+            self.story_act("poke", &[0]);
             let dest = self.apply_offset(p.0, p.1);
             self.pets[0].follow_dest = Some(dest);
             let at = self.pets[0].follow_cur.unwrap_or(dest);

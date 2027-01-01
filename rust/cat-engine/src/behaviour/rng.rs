@@ -15,6 +15,10 @@ impl Rng {
         t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
         f64::from(t ^ (t >> 14)) / 4_294_967_296.0
     }
+    /// The generator state; `Rng::new(state as u64)` restores it.
+    pub fn state(&self) -> u32 {
+        self.0
+    }
     /// `pet-social.js rnd(a, b)`.
     pub fn range(&mut self, a: f64, b: f64) -> f64 {
         a + self.next() * (b - a)

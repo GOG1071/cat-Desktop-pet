@@ -182,6 +182,13 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 ---
 
+## 🎮 Sandbox and Story
+
+**Sandbox** is the app as it always was. **Story** adds needs (food, water, sleep, happiness), cash and gems that fall from the
+sky, a shop and rare breeding. Switch in the quick panel. Story mode: Linux native renderer only for now. Rules and balance: [docs/story-mode.md](docs/story-mode.md).
+
+---
+
 ## ⌨️ Global Hotkeys (`Ctrl + 1..9`)
 
 | Hotkey | Action | Hotkey | Action |

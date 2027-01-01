@@ -536,7 +536,6 @@
   // The others are the extra cats from settings.extraCats, each with its own coat, mode (roam or
   // sleep: only the main cat follows the cursor) and size.
   // Every cat has its own yarn ball, and the balls bump into each other and into every cat.
-  const MAX_PETS = 8;
   const pets = [];
   let dirty = [];
   let social = null; // CatSocial: cats meeting each other in roam mode (set up below, once roam is defined)
@@ -1265,8 +1264,7 @@
   function syncExtraPets(list) {
     const want = list
       .map((c) => (typeof c === 'string' ? { coat: c } : c || {}))
-      .filter((c) => CatRig.COATS[c.coat])
-      .slice(0, MAX_PETS - 1);
+      .filter((c) => CatRig.COATS[c.coat]);
     while (pets.length - 1 > want.length) pets.pop();
     want.forEach((c, i) => {
       const mode = c.mode === 'sleep' ? 'sleep' : 'roam';

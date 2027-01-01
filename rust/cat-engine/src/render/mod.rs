@@ -6,12 +6,13 @@
 
 mod canvas;
 mod cat;
-mod coat;
+pub(crate) mod coat;
 mod designer;
 mod face;
 mod field;
 mod fx;
 mod math;
+mod pickup;
 mod rims;
 mod shadow;
 mod skeleton;
@@ -30,7 +31,8 @@ use crate::contract::{Item, ToastView};
 use canvas::{Aff, Cx};
 use std::cell::RefCell;
 
-pub use coat::coat_names;
+pub use coat::{coat, coat_names, Coat};
+pub use pickup::pickup_box;
 pub use toast::{toast_state, use_empty_font_db};
 
 thread_local! {
@@ -51,6 +53,7 @@ pub fn draw_item(pm: &mut tiny_skia::PixmapMut, item: &Item, origin: (f64, f64),
         Item::Cat(pose, opts) => RIG.with(|r| cat::draw_cat(&mut r.borrow_mut(), &mut cx, pose, opts)),
         Item::Yarn(y, outline, shadow) => yarn::draw_yarn(&mut cx, y, *outline, *shadow),
         Item::Ripple(r) => yarn::draw_ripple(&mut cx, r),
+        Item::Pickup(p) => pickup::draw_pickup(&mut cx, p),
     }
 }
 
