@@ -63,7 +63,7 @@ them and never changes a type definition (a contract change goes to the Owner).
 10. `proto.rs`: encode the C2 commands (`c` story fields, `a storyItem`, `a storyClear`) and decode the `pickup` and
     `act` lines into `StoryEvent`; `story_wire.rs` (phase 6) only calls these.
     Check: `cargo test --manifest-path rust/Cargo.toml -p story-model tests::fixture_roundtrip` (every `in`
-    line of `rust/cat-engine/tests/fixtures/story-protocol.jsonl` is produced byte-equal by the encoder; every `out`
+    line of `rust/cat-engine/tests/fixtures/story-protocol.jsonl` is produced by the encoder equal as parsed JSON (key order and spacing ignored), with extra-cat `scale` = factor x the `settings.scale` argument; every `out`
     line decodes).
 
 11. Per-cat mode: `Story::set_user_mode(cat, mode) -> Result<(), String>` stores `StoryCat.user_mode`; extras accept

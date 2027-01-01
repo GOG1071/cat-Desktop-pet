@@ -29,13 +29,13 @@ phase 1 put in `world.rs`; never touches `render/`, `world.rs`, `lib.rs` or `con
     ]
   },
   "decisions_made": ["D5 gated by config.story", "D6 coat spec via coat_key_for_spec", "D8 index identity"],
-  "invariants": ["no RNG draw while story is off", "no rule decided in the engine", "no new dependency"],
+  "invariants": ["no RNG draw while story is off", "no rule decided in the engine", "no new third-party dependency"],
   "escalation": "BLOCKED-DECISION to parent",
   "tests": { "paths": ["rust/cat-engine/tests/story_engine.rs", "rust/overlay-native/tests/protocol_test.rs"], "command": "bash rust/cat-engine/tests/story_engine_accept.sh", "red_before": true },
   "done_when": ["bash rust/cat-engine/tests/story_engine_accept.sh exits 0"],
   "lint_command": "cargo clippy --manifest-path rust/Cargo.toml -p cat-engine",
   "reserved_files": ["rust/cat-engine/src/render/**", "rust/cat-engine/src/world.rs", "rust/cat-engine/src/lib.rs", "rust/cat-engine/src/contract.rs"],
-  "forbidden": ["opening a PR", "editing Provides", "adding a dependency", "re-recording behaviour traces"],
+  "forbidden": ["opening a PR", "editing Provides", "adding a third-party dependency", "re-recording behaviour traces"],
   "resources": { "agent": "t1k-fullstack-developer", "mcpServers": [], "spawnShape": "routed", "subtreeTurns": 120, "slot": "depth-1 fan-out", "diskMB": 2000, "gateCpu": "1 core" }
 }
 ```

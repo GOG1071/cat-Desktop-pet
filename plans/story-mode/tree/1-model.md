@@ -26,13 +26,13 @@ edits their definitions. Never touches `main.rs`, `config.rs` or `story_wire.rs`
     "consumes": [{ "path": "rust/story-model/src/lib.rs", "export": "Story StoryCat Needs CoatSpec Pickup StoryEvent StoryOut" }]
   },
   "decisions_made": ["D2 pure model, no clock reads", "D3 shared mulberry32 source", "D4 save file rules", "D7 global pity"],
-  "invariants": ["no literal balance number outside balance.rs", "no I/O outside save.rs", "no new dependency"],
+  "invariants": ["no literal balance number outside balance.rs", "no I/O outside save.rs", "no new third-party dependency (serde, serde_json only)"],
   "escalation": "BLOCKED-DECISION to parent",
   "tests": { "paths": ["rust/tests/accept-story-model.sh", "rust/overlay-native/tests/protocol_test.rs"], "command": "bash rust/tests/accept-story-model.sh", "red_before": true },
   "done_when": ["bash rust/tests/accept-story-model.sh exits 0"],
   "lint_command": "cargo clippy --manifest-path rust/Cargo.toml -p story-model",
   "reserved_files": ["rust/src/main.rs", "rust/src/config.rs", "rust/src/story_wire.rs"],
-  "forbidden": ["opening a PR", "editing Provides", "adding a dependency"],
+  "forbidden": ["opening a PR", "editing Provides", "adding a third-party dependency"],
   "resources": { "agent": "t1k-fullstack-developer", "mcpServers": [], "spawnShape": "routed", "subtreeTurns": 120, "slot": "depth-1 fan-out", "diskMB": 2000, "gateCpu": "1 core" }
 }
 ```

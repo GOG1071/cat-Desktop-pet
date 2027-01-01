@@ -58,7 +58,9 @@ everywhere else.
    routes `{t:'story', op}` (`onboard`, `buy`, `wake`, `mode`, `reset`) to the model (`mode` calls `set_user_mode`, phase 2) and pushes state back; a refused op sets
    `notice`. `reset` asks nothing more (the panel did the two-step confirm), calls `save::reset`, clears pickups and
    shows onboarding.
-   Check: `cargo test --manifest-path rust/Cargo.toml -p cat_cursor_pet story_wire::tests::panel_ops` (each op
+   Check: `cargo test --manifest-path rust/Cargo.toml -p cat_cursor_pet story_wire::tests::panel_ops` (with `settings.scale` 0.85 a
+   grown extra is pushed with scale 0.85 and a kitten at factor 0.55 with 0.4675; changing size in the panel re-pushes
+   them scaled; each op
    changes the state it names; `mode {cat:1, mode:'sleep'}` shows in the next pushed `extraCats[0].mode`; in Story an
    `updateConfig` for `size` or `fps` still pushes a config whose `extraCats` are the Story cats and whose `story` is
    true, not the settings cats; in Sandbox the same patch pushes the settings cats.)

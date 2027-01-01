@@ -227,7 +227,7 @@ glob and its test glob).
 | 8 | Panel state and ops bridge | EXTEND | `push_panel_state` @ rust/src/main.rs:203-215, `panelAPI` @ rust/src/assets.rs:50-66, PanelIpc @ main.rs:907 |
 | 9 | Social act hook for interaction events | EXTEND | `add_act` @ rust/cat-engine/src/behaviour/social.rs:166 |
 | 10 | Per-cat config (mode, scale) | EXTEND | `ExtraCat` @ rust/src/config.rs:59-105, `sync_extra_pets` @ rust/cat-engine/src/behaviour/host.rs:170-200 |
-| 11 | Cat moves to a target | REUSE | `Fetch` @ rust/cat-engine/src/behaviour/types.rs:88 (yarn fetch movement) |
+| 11 | Cat moves to a target | EXTEND | `Fetch` @ rust/cat-engine/src/behaviour/types.rs:88 and `start_fetch`/`step_fetch` @ roam.rs:70-90 chase the pet's own yarn; add an optional target point |
 | 12 | Headless click test | EXTEND | rust/overlay-native/tests/fixtures/yarn-click.sh, tools/sway-headless/ |
 | 13 | Story rules (needs, currencies, shop, breeding, pity, kittens) | NEW | no economy or breeding code: `grep -rniE 'hunger\|thirst\|happiness\|pity\|gacha\|breed\|offspring\|inherit'` over the repo (target/, .git/ excluded) found none outside unrelated text<br>reuse-search: unverified-project-not-indexed<br>scope: rust/ www/ electron/ android/native/ + studio-knowledge (7 queries) \| swept: 2027-01-01 |
 | 14 | Pickup sprites (coin, gem) | NEW | drawn with the existing primitives of rust/cat-engine/src/render/canvas.rs; no sprite asset in the repo<br>reuse-search: unverified-project-not-indexed<br>scope: rust/cat-engine/ www/ \| swept: 2027-01-01 |
@@ -243,7 +243,7 @@ reuse-verdict: REUSE — Cmd::Config / Cmd::Action envelopes — scope: rust/ove
 reuse-verdict: EXTEND — push_panel_state / panelAPI — scope: rust/src/main.rs, rust/src/assets.rs, electron/panel.html
 reuse-verdict: EXTEND — add_act — scope: rust/cat-engine/src/behaviour/social.rs
 reuse-verdict: EXTEND — ExtraCat / sync_extra_pets — scope: rust/src/config.rs, rust/cat-engine/src/behaviour/host.rs
-reuse-verdict: REUSE — Fetch movement — scope: rust/cat-engine/src/behaviour
+reuse-verdict: EXTEND — Fetch movement — scope: rust/cat-engine/src/behaviour
 reuse-verdict: EXTEND — yarn-click.sh + sway-headless — scope: rust/overlay-native/tests, tools/
 reuse-verdict: NEW — story rules model — scope: whole repo, studio-knowledge
 reuse-verdict: NEW — pickup sprites — scope: rust/cat-engine, www/

@@ -31,6 +31,10 @@ No new `Cmd` variant: everything rides the existing `c <json>` and `a <json>` en
      `"speed": <f64>` at top level.
    - `"extraCats": [{"coat":"<base key>","mode":"roam|sleep","scale":<f64>,"spec":{...same shape...},"speed":<f64>}]`
      for cats 1..n. `coat` stays the base key so an older reader still draws something sane.
+   - `scale` is ABSOLUTE in the engine (`host.rs:185`: a value `> 0.2` is used as is, else `settings.scale`; the main cat
+     uses `settings.scale`, default 0.85). Story sends `scale = factor x settings.scale` for every extra cat, with
+     `factor` 1.0 for grown cats and 0.55 to 1.0 for a kitten (`StoryCat` keeps the factor, never the product), built
+     in `proto` from the `settings.scale` that `push_overlay_config` passes in.
    - `speed` is a movement multiplier: 1.0 normal, 0.6 while starving or thirsty (README § Balance).
    - Forced sleep and wake are the ordinary `mode` values (`sleep`, or back to the user's mode); cat 0 uses the
      top-level `mode`, extras their own (Roam or Sleep, as today).
@@ -75,7 +79,7 @@ so the hook cannot poke a cat through a pickup. (Windows and macOS withhold the 
 `rust/cat-engine/tests/fixtures/story-protocol.jsonl`: one JSON object per line, `{"dir":"in"|"out","line":"..."}`,
 covering every message above at least once. Engine test: feeds the `in` lines to `World`, drives a seeded scenario,
 and checks each emitted line parses to one of the `out` shapes. Main test: `story::proto` encodes the same commands
-byte-equal to the `in` lines and decodes every `out` line into `StoryEvent`.
+equal (as parsed JSON, key order and spacing ignored) to the `in` lines and decodes every `out` line into `StoryEvent`.
 
 ## C3. Main-side types (`rust/story-model/src/lib.rs`, written by phase 1 as stubs)
 

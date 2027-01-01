@@ -3,7 +3,7 @@
 Lane: serial
 Depends-on: none
 AI wall-clock: 2.5 h
-Owns: `rust/Cargo.toml`, `rust/Cargo.lock`, `rust/src/config.rs`, `rust/src/main.rs`, `rust/src/assets.rs`, `www/pet-app.js`, `rust/cat-engine/src/behaviour/app.rs`, `rust/cat-engine/src/behaviour/host.rs`, `rust/cat-engine/src/behaviour/rng.rs`, `rust/cat-engine/src/contract.rs`, `rust/cat-engine/src/lib.rs`, `rust/cat-engine/src/world.rs`, `rust/cat-engine/src/render/mod.rs`, `rust/cat-engine/src/render/dlist.rs`, `rust/cat-engine/src/render/gpu.rs`, `rust/cat-engine/src/render/coat.rs`, `rust/overlay-native/src/engine.rs`, `rust/overlay-native/src/protocol.rs`, `rust/overlay-native/tests/protocol_test.rs`
+Owns: `rust/Cargo.toml`, `rust/Cargo.lock`, `rust/src/config.rs`, `rust/src/main.rs`, `rust/src/assets.rs`, `www/pet-app.js`, `rust/cat-engine/src/behaviour/app.rs`, `rust/cat-engine/src/behaviour/host.rs`, `rust/cat-engine/src/behaviour/mod.rs`, `rust/cat-engine/src/behaviour/rng.rs`, `rust/cat-engine/src/contract.rs`, `rust/cat-engine/src/lib.rs`, `rust/cat-engine/src/world.rs`, `rust/cat-engine/src/render/mod.rs`, `rust/cat-engine/src/render/dlist.rs`, `rust/cat-engine/src/render/gpu.rs`, `rust/cat-engine/src/render/coat.rs`, `rust/overlay-native/src/engine.rs`, `rust/overlay-native/src/protocol.rs`, `rust/overlay-native/tests/protocol_test.rs`
 Creates: `rust/story-model/Cargo.toml`, `rust/story-model/src/lib.rs`, `rust/cat-engine/src/behaviour/story.rs`, `rust/cat-engine/assets/story-parts.json`, `rust/cat-engine/tests/fixtures/story-protocol.jsonl`, `rust/cat-engine/tests/many_cats.rs`, `rust/tests/accept-phase1.sh`
 Accept: `bash rust/tests/accept-phase1.sh`
 AX: n/a because the script is a test wrapper only
@@ -16,7 +16,7 @@ existing test is green, and the only visible change is that more than 8 cats wor
 
 Shared files are touched here first and then by exactly one later phase each (sequenced, never in parallel):
 `main.rs` -> phase 6; `behaviour/host.rs`, `behaviour/story.rs` -> phase 3; `render/{mod,dlist,gpu,coat}.rs` -> phase
-4; `rust/story-model/src/lib.rs` -> phase 2. `world.rs`, `lib.rs`, `contract.rs` and `overlay-native/src/engine.rs` are touched only here.
+4; `rust/story-model/src/lib.rs` -> phase 2. `world.rs`, `lib.rs`, `contract.rs`, `behaviour/mod.rs` (`pub mod story;`) and `overlay-native/src/engine.rs` are touched only here. Phase 3 owns `behaviour/` but starts after this phase (Depends-on 1), so the two never hold the directory at once.
 
 ## Steps and checks
 

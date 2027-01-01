@@ -36,7 +36,7 @@ the four leaves plus the root's own phases.
   ],
   "context": [
     { "path": "plans/story-mode/contract.md", "lines": "1-140", "why": "protocol, types, coat spec, availability, save file" },
-    { "path": "plans/story-mode/README.md", "lines": "1-260", "why": "balance numbers and decision register" },
+    { "path": "plans/story-mode/README.md", "lines": "1-300", "why": "balance numbers and decision register" },
     { "path": "rust/src/main.rs", "lines": "801-910", "why": "helper line handler and panel IPC" }
   ],
   "skills_to_read": ["t1k-cook"],
@@ -62,13 +62,13 @@ the four leaves plus the root's own phases.
     "D11 needs shown in the panel only",
     "D12 root merges lanes and opens the one PR"
   ],
-  "invariants": ["Sandbox settings.json and config unchanged for existing users", "behaviour_trace stays green without re-recording", "no new crate or npm dependency"],
+  "invariants": ["Sandbox settings.json and config unchanged for existing users", "behaviour_trace stays green without re-recording", "no new third-party dependency; the only new crate is the in-repo rust/story-model (D2)"],
   "escalation": "BLOCKED-DECISION to parent",
   "tests": { "paths": ["rust/overlay-native/tests/protocol_test.rs"], "command": "bash rust/tests/accept-phase1.sh", "red_before": true },
   "done_when": ["bash rust/tests/accept-story.sh exits 0", "bash tools/real-session/story-play-check.sh exits 0"],
   "lint_command": "cargo clippy --manifest-path rust/Cargo.toml --workspace",
   "reserved_files": ["rust/overlay-gtk4/**", "android/**", "www/engine/**"],
-  "forbidden": ["editing Provides after children spawn", "changing Windows or macOS Sandbox behaviour", "adding a dependency"],
+  "forbidden": ["editing Provides after children spawn", "changing Windows or macOS Sandbox behaviour", "adding a third-party dependency"],
   "resources": { "agent": "t1k-tree-node", "mcpServers": [], "spawnShape": "native", "subtreeTurns": 600, "slot": "root", "diskMB": 6000, "gateCpu": "4 cores" }
 }
 ```

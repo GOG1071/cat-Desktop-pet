@@ -11,7 +11,7 @@ AX: n/a because the script is a test wrapper only
 ## Goal
 
 Draw the two pickups with the existing canvas primitives (`render/canvas.rs`: path, fill, fill_grad, stroke), and
-turn a coat spec (contract C4) into a coat the existing cat drawing uses unchanged. No new asset file, no new crate.
+turn a coat spec (contract C4) into a coat the existing cat drawing uses unchanged. No new asset file, no new crate, no new dependency.
 
 ## Steps and checks
 
