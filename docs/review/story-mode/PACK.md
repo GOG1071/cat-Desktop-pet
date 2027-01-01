@@ -18,7 +18,7 @@ Plan: `plans/story-mode/README.md`; contract (every message, type and save rule 
    - A "Male" / "Female" toggle. The two cards always hold one male and one female: picking "Male" on one card sets "Female" on the other.
    - A "Confirm" button under both cards.
 4. **Confirm step.** "Confirm" replaces the button row with the text "These can't be changed later unless you reset story data. Start?" and two buttons, "Start" and "Back". "Back" returns to the cards with the picks kept.
-5. **Story starts.** After "Start" the two cats appear on screen with the picked looks. Cat 1 follows the cursor, Cat 2 roams (the user can change each cat's mode as today). The panel now shows the Story view.
+5. **Story starts.** After "Start" the two cats appear on screen with the picked looks. Cat 1 follows the cursor, Cat 2 roams (the user can change each cat's mode in the panel as today; in Story this changes that Story cat, not the Sandbox settings, and hotkeys 6 and 7 do nothing). The panel now shows the Story view.
 6. **Story view.** From top to bottom:
    - Counters: "Cash 60" and "Gems 2" (the starting amounts).
    - The cat picker (the existing dropdown with prev/next), listing "Cat 1 ♂", "Cat 2 ♀", and later "Kitten 3 ♀ (kitten, 40%)".
@@ -34,7 +34,7 @@ Plan: `plans/story-mode/README.md`; contract (every message, type and save rule 
 8. **Needs over time.** Food, water and sleep go down while the app runs (slower while a cat sleeps). Happiness moves toward how fed, watered and rested the cat is. When a need drops below 20, a toast says "Cat 2 is hungry" (or "thirsty", "sleepy"), once.
 9. **Feeding.** "Food" with "This cat" takes 15 cash and adds 40 food to the picked cat; with "All cats" it takes 15 cash per cat. "Treat" takes 1 gem and fills food and water and adds 15 happiness. Without enough money nothing is bought and the panel shows "Not enough cash" (or "Not enough gems").
 10. **Sleep.** A cat whose sleep reaches 0 lies down and sleeps by itself; it wakes by itself when rested (about 4 hours). "Wake" wakes it at once. The mode button "Sleep" still puts a cat to sleep by hand.
-11. **Play costs and pays.** When two cats greet, play, chase, pounce or steal, or when the user drags or clicks a cat, the cats lose a little food, water and sleep and gain happiness (at most once a minute per cat). Cats still react to everything as they do today.
+11. **Play costs and pays.** When two cats greet, play, chase, pounce or steal, or when the user drags or clicks a cat, the cats lose a little food, water and sleep and gain happiness (at most once a minute per cat). Cats still react to everything as they do today. The user can only drag or click Cat 1, and only while it is in Follow mode; the other cats earn this happiness through the yarn ball (grab or swat it) and through playing with each other. A cat set to Roam or Sleep ignores clicks, as today.
 12. **Starving.** A cat at 0 food or 0 water gets unhappy fast and walks slower. It does not die or get sick; feeding it brings it back.
 13. **Kittens.** Rarely, a happy, fed, awake male and female have a kitten. A toast says "A kitten was born!" and a smaller third cat appears, looking like the father, the mother, or a mix of both colours. It grows to full size over 24 hours and is then a grown cat. Failed tries show nothing.
 14. **App closed.** While the app is closed the cats count as asleep, for at most 8 hours: they get a little hungrier and thirstier and more rested. No pickups fall and no kittens are born while it is closed.
@@ -102,7 +102,8 @@ All Story numbers are provisional (own estimate, no source found) unless marked 
 12. After the app was closed for 24 h, needs change by at most 8 hours of asleep rates.
 13. A cut-off or damaged `story.json` shows the text of step 16, is never overwritten, and "Reset data" keeps it as `story.json.corrupt-<time>`.
 14. "Reset data" needs the second step of step 15, deletes the Story save, shows onboarding, and leaves Sandbox cats and settings unchanged.
-15. The user plays the six steps of plan phase 7 on the real desktop and answers yes to each.
+15. In Story, changing size, frame rate or a cat's mode in the panel keeps the Story cats on screen (never the Sandbox cats), and the Follow/Roam/Sleep buttons change only the picked Story cat.
+16. The user plays the six steps of plan phase 7 on the real desktop and answers yes to each.
 
 ## Open questions
 

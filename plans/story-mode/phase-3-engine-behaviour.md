@@ -22,10 +22,10 @@ cat goes back to roam (`behaviour/app.rs:102`), so no new Sandbox branch may add
 1. Config: `host.rs` reads `story`, top-level `coatSpec` and `speed`, and `extraCats[].spec` / `.speed`. A spec
    becomes a coat key through `cat_engine::coat_key_for_spec` (phase 4 fills it; until then the stub `Err` makes the
    cat draw its `coat` base key, with one `log` line). While `story` is on, `sync_extra_pets` never drops an entry:
-   an unknown base draws the default coat with a `log` line, so engine pet `i` stays story cat `i` (D8). `Pet.speed`
+   an unknown base draws the default coat with a `log` line, so engine pet `i` stays story cat `i` (D8). An entry with a `spec` bypasses `coat_known` (`world.rs:20`, used at `host.rs:178` and `:221`, and it rejects `spec:` keys): the check is `spec.is_some() || coat_known(c)`, and a failed `coat_key_for_spec` falls back to the base as above. This lane does not edit `world.rs`. `Pet.speed`
    (default 1.0) scales walk/run goal speeds and the gait clip rate.
    Check: `cargo test --manifest-path rust/Cargo.toml -p cat-engine --test story_engine story_keeps_indexes_and_speed`
-   (an unknown base in the middle of 4 story cats keeps 4 pets in order; speed 0.6 travels 60 % +-5 % of the
+   (an unknown base in the middle of 4 story cats keeps 4 pets in order; a cat whose `spec` key is not in the built-in table keeps its slot and draws its registered key, or the base when registration fails; speed 0.6 travels 60 % +-5 % of the
    distance of speed 1.0 over 5 s of roam, same seed).
 2. Pickups (`behaviour/story.rs`): `storyItem` spawns at `x * w` on the top edge; gravity 900 px/s^2, one bounce
    (restitution 0.3), rests on the yarn's ground line, lies 10 s, fades 1 s, then emits `expired`. Radius 14 px x the
@@ -45,12 +45,18 @@ cat goes back to roam (`behaviour/app.rs:102`), so no new Sandbox branch may add
    the pickup stays for the user until it expires. A user click on the same frame wins (checked first).
    Check: `cargo test --manifest-path rust/Cargo.toml -p cat-engine --test story_engine cat_catches_before_expiry`
    (seeded: a roaming catcher 600 px away catches a dropped pickup before it expires).
-5. Events: `social.rs` `add_act` (:166) pushes `act` with the kind and the cat indexes; a user grab of a cat (`drag`)
-   and a click reaction (`poke`) push one each. Events go to `World.story_out` (phase 1 field), drained by the host
-   after each step (phase 6). Nothing is pushed while `story` is off.
+5. Events: `social.rs` `add_act` (:166) pushes `act` with the kind and the cat indexes. User interaction has only
+   these sources today, so these are the hook points: `drag` on cat 0 when the Follow left-drag turns active
+   (`host.rs:481-487`, the `grab` call) and on pet `q` in `grab_yarn` (:348); `poke` on cat 0 for a Follow press
+   (`fast_down`, :539-545) and on pet `q` for the right-button yarn swat (:519-528). Extras have no other user
+   interaction, so they earn interaction happiness only through yarn play; cat 0 only in Follow mode. Events go to
+   `World.story_out` (phase 1 field), which `finish_out` moves into `StepOut.story_out` for the host (phase 1 step 8,
+   phase 6 step 1). Nothing is pushed while `story` is off.
    Check: `cargo test --manifest-path rust/Cargo.toml -p cat-engine --test story_engine fixture_shapes` (feeds every
    `in` line of `tests/fixtures/story-protocol.jsonl`, asserts every emitted line matches an `out` shape, and that a
-   Sandbox config emits nothing).
+   Sandbox config emits nothing) and `... user_drag_and_poke_emit` (Follow: a press emits one `poke` for cat 0, a
+   drag past 10 px one `drag`; a yarn grab on pet 1 emits `drag` with `cats:[1]`, a swat `poke`; Roam or Sleep: a
+   click on cat 0 emits none; `story` off: none).
 6. Frame and damage: `story::frame_items` (the phase-1 hook in `world.rs`) adds one `Item::Pickup` per live pickup to
    the sorted frame (depth by y like yarn, `world.rs:245-257`) and its box to the dirty boxes. This lane does not edit
    `world.rs`.

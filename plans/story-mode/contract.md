@@ -54,7 +54,9 @@ No new `Cmd` variant: everything rides the existing `c <json>` and `a <json>` en
   any duplicate or unknown id.
 - `{"t":"act","kind":"greet|play|chase|pounce|steal|nap|drag|poke","cats":[<i>,...]}`: one per social act at its
   start (`social.rs` `add_act`) and per user grab (`drag`) or click reaction (`poke`) on a cat. Only while
-  `"story": true`.
+  `"story": true`. The engine hands them to the host in `StepOut.story_out` (phase 1 step 8); the host writes them.
+  User sources are cat 0 in Follow (press = `poke`, drag = `drag`) and yarn play on any cat (swat = `poke`, grab =
+  `drag`); there are no others.
 - The existing `{"t":"yarn",...,"balls":[[x,y,r],...]}` message gains `"pickups":[[x,y,r],...]` (surface-local px),
   sent even when yarn is off, so main adds the pickup circles to the input shape (`y` line) on Linux and to the
   hitboxes elsewhere.
@@ -102,13 +104,19 @@ StoryOut  { PushConfig, SpawnPickup(Pickup, x: f32), Clear, Toast(String), Save 
   coats (kitsune+goldkitsune, mochi+sakura, calico+tortie, ragdoll+siamese, shorthair+russianblue, galaxy+aurora,
   tuxedo+gingertux; 8 coats have no pattern).
 - **Colour** = the fur palette, exactly these fields (JSON names): `fur`, `rim`, `shadeTop`, `shadeBot`, `innerEar`,
-  `nose`, `blush`. The offered colours are the palettes of all 22 coats, labelled with the coat's label, identical
+  `nose`, `blush`. 8 of the 22 coats (mainecoon, silvertabby, chocolate, black, orange, white, grey, cream) have no
+  `shadeTop`, `shadeBot`, `innerEar`, `nose` or `blush`; for them the palette holds `null` for that field. The offered colours are the palettes of all 22 coats, labelled with the coat's label, identical
   palettes listed once.
-- `spec.palette` carries the 7 fields explicitly (named or blended), so the engine never needs the colour list.
+- `spec.palette` carries all 7 keys explicitly (named or blended), so the engine never needs the colour list. A
+  `null` value means REMOVE that key from the merged coat object (so the type's own `shadeTop` etc. does not show
+  through on another fur); a string replaces it. Blend: a field only one parent has is `null` in the blend.
 - Engine resolution: merge the JSON object of `coats.json[base]` with `palette`, parse with the existing
   `Coat::from_json` (`render/coat.rs:100`), register under `spec:<16 hex of FNV-1a over the canonical JSON>`, and
-  `coat(name)` finds registered keys too. An unknown base or an unparsable colour is refused with a `log` line and
-  the cat draws `base` (or the default coat); never a silent substitution.
+  `coat(name)` finds registered keys too. `Col::parse` and `Coat::from_json` panic on bad input, so `register_spec` first runs a
+  fallible validation (phase 4 step 2b: base known, each value `null` or parseable, required colours still present).
+  An unknown base or an unparsable colour is refused with a `log` line and the cat draws `base` (or the default
+  coat); never a silent substitution. `World`'s `coat_known` check rejects `spec:` keys, so entries with a `spec`
+  skip it (phase 3 step 1).
 - Sandbox keeps using plain coat names; the 22 coat buttons are unchanged.
 - Blend (main side, `coatmix.rs`): per field, parse `#RRGGBB` or `rgba(r,g,b,a)`, average each channel and alpha,
   write back as `rgba(...)`.

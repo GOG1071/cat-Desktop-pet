@@ -267,6 +267,9 @@ connected in this session, so the NEW rows are unverified against it, not greenf
 | Type + colour mixes look wrong (pattern accents clash with a new fur) | M | M | Accents stay with the type (C4); phase 7 looks at the combos by eye; the palette field list is one data line to change |
 | Cat catch never lands (catcher stuck, engine crash, helper restart) | M | L | The model drops a pickup with no outcome after 60 s and on `on_overlay_restart`; a catcher gives up when asleep or grabbed |
 | Balance feels off (too grindy, too generous) | H | L | Every number only in `balance.rs`; `--story-speed` test run; tuning is a one-file change |
+| A config push other than `ready` (panel change, monitor move) overwrites Story cats with Sandbox cats | H (if missed) | H | Phase 6 step 2: one `push_overlay_config` for all three `eval_config` call sites; `panel_ops` pushes a patch in Story and checks the cats |
+| Interaction happiness is rare for extra cats (engine reacts to user clicks and drags only on cat 0 in Follow; extras only through yarn) | H | L | Phase 3 step 5 names the hooks; PACK says so; `user_drag_and_poke_emit` test |
+| Story toasts (hungry, kitten, refusals) share the one toast slot and replace each other | M | L | Accepted: toasts are rare and short; a lost low-need toast is visible in the panel bars (D11) |
 | Shared crate builds in two parallel lanes lock `target/` | M | L | One worktree and `target/` per lane |
 | `settings.json` still saves non-atomically and resets silently on a parse error | H | M | Out of scope here (parked, not changed); Story does not depend on it |
 

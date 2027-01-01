@@ -26,7 +26,8 @@ story: {
   cash: n, gems: n,
   prices: { food: n, water: n, treat: n },         // cash, cash, gems
   cats: [{ label, sex: "male"|"female", type, colour, kitten: bool, grownPct: n,
-           needs: { food, water, sleep, happiness }, asleep: bool }],
+           needs: { food, water, sleep, happiness }, asleep: bool,
+           mode: "follow"|"roam"|"sleep" }],          // the user's mode (cat 0: StoryCat.user_mode)
   types: [{ id, label }], colours: [{ id, label, swatch }],   // from story-parts.json, for onboarding
   notice: string|null
 }
@@ -50,9 +51,12 @@ story: {
    "kitten" + `grownPct`); four need bars for the picked cat (food, water, sleep, happiness, with the value); a Shop
    row: Food (price), Water (price), Treat (price in gems), each with a "this cat / all cats" toggle, sending
    `storyAction('buy', {item, target: <index>|'all'})`; a Wake button only when the picked cat is asleep
-   (`storyAction('wake', {cat})`); `notice` as a one-line message.
+   (`storyAction('wake', {cat})`); `notice` as a one-line message. In Story the Follow/Roam/Sleep buttons
+   (`panel.html` ~349-361, `setForCat`) do not write `settings.extraCats` or `settings.mode`; they send
+   `storyAction('mode', {cat, mode})` and highlight `cats[picked].mode` (Follow only for cat 0).
    Check: `bun tools/story/panel-check.mjs` (bars show the picked cat's values; Wake hidden for an awake cat; Buy
-   sends the right payload).
+   sends the right payload; with cat 1 picked, the Sleep button sends exactly one `mode {cat:1, mode:'sleep'}` and no
+   `updateConfig`; the sandbox fixture still sends `updateConfig`).
 5. Hidden in Story: the 22 coat buttons (:239-263), per-cat scale (:270-275), "+1 more cat" (:338), "Remove extras"
    (:339), pet kind and VRM selects (:329, :333). Kept: cat picker, Follow/Roam/Sleep mode (Sleep = a manual nap;
    extras offer Roam/Sleep only, as today), size digits, fps, renderer, checkboxes, monitor, update, quit.

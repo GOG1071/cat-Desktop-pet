@@ -3,7 +3,7 @@
 Lane: serial
 Depends-on: none
 AI wall-clock: 2.5 h
-Owns: `rust/src/config.rs`, `rust/src/main.rs`, `rust/src/assets.rs`, `www/pet-app.js`, `rust/cat-engine/src/behaviour/app.rs`, `rust/cat-engine/src/behaviour/host.rs`, `rust/cat-engine/src/behaviour/rng.rs`, `rust/cat-engine/src/contract.rs`, `rust/cat-engine/src/lib.rs`, `rust/cat-engine/src/world.rs`, `rust/cat-engine/src/render/mod.rs`, `rust/cat-engine/src/render/dlist.rs`, `rust/cat-engine/src/render/gpu.rs`, `rust/cat-engine/src/render/coat.rs`, `rust/overlay-native/src/protocol.rs`, `rust/overlay-native/tests/protocol_test.rs`
+Owns: `rust/src/config.rs`, `rust/src/main.rs`, `rust/src/assets.rs`, `www/pet-app.js`, `rust/cat-engine/src/behaviour/app.rs`, `rust/cat-engine/src/behaviour/host.rs`, `rust/cat-engine/src/behaviour/rng.rs`, `rust/cat-engine/src/contract.rs`, `rust/cat-engine/src/lib.rs`, `rust/cat-engine/src/world.rs`, `rust/cat-engine/src/render/mod.rs`, `rust/cat-engine/src/render/dlist.rs`, `rust/cat-engine/src/render/gpu.rs`, `rust/cat-engine/src/render/coat.rs`, `rust/overlay-native/src/engine.rs`, `rust/overlay-native/src/protocol.rs`, `rust/overlay-native/tests/protocol_test.rs`
 Creates: `rust/src/story/mod.rs`, `rust/cat-engine/src/behaviour/story.rs`, `rust/cat-engine/assets/story-parts.json`, `rust/cat-engine/tests/fixtures/story-protocol.jsonl`, `rust/cat-engine/tests/many_cats.rs`, `rust/tests/accept-phase1.sh`
 Accept: `bash rust/tests/accept-phase1.sh`
 AX: n/a because the script is a test wrapper only
@@ -16,7 +16,7 @@ existing test is green, and the only visible change is that more than 8 cats wor
 
 Shared files are touched here first and then by exactly one later phase each (sequenced, never in parallel):
 `main.rs` -> phase 6; `behaviour/host.rs`, `behaviour/story.rs` -> phase 3; `render/{mod,dlist,gpu,coat}.rs` -> phase
-4; `rust/src/story/mod.rs` -> phase 2. `world.rs`, `lib.rs` and `contract.rs` are touched only here.
+4; `rust/src/story/mod.rs` -> phase 2. `world.rs`, `lib.rs`, `contract.rs` and `overlay-native/src/engine.rs` are touched only here.
 
 ## Steps and checks
 
@@ -46,7 +46,7 @@ Shared files are touched here first and then by exactly one later phase each (se
    `render::coat::register_spec`, a stub in `coat.rs` returning `Err("not yet")` (phase 4 fills it). The three
    exhaustive `draw_item` matches (`render/mod.rs:51`, `render/dlist.rs:60`, `render/gpu.rs:58`) get an empty
    `Item::Pickup(_) => {}` arm. `rng.rs` gains `pub fn state(&self) -> u32` (restore is `Rng::new(s as u64)`).
-   `world.rs` gains `pub story_out: Vec<serde_json::Value>` and, where yarn items are pushed (:245-257), one call
+   `world.rs` gains `pub story_out: Vec<serde_json::Value>` (reaches the host by step 8) and, where yarn items are pushed (:245-257), one call
    `crate::behaviour::story::frame_items(self, &mut items)` to a stub in the new `behaviour/story.rs` that pushes
    nothing, so the engine lane never edits `world.rs`.
    Check: `cargo test --manifest-path rust/Cargo.toml -p cat-engine --test contract_test`
@@ -62,7 +62,16 @@ Shared files are touched here first and then by exactly one later phase each (se
    `updateConfig`, assets.rs:66). main.rs ignores unknown `t` today, so this is inert until phase 6.
    Check: `grep -n storyAction rust/src/assets.rs`
 
-`accept-phase1.sh` runs: the workspace build, `many_cats`, `contract_test`, `behaviour_trace` (Sandbox unchanged),
+8. Story events reach the host. The host (`overlay-native/src/host/draw.rs:96`) sees only `StepOut` through
+   `Box<dyn Engine>` (`overlay-native/src/engine.rs:11`), never `World`. `contract.rs:232` `StepOut` gains
+   `pub story_out: Vec<serde_json::Value>`; `world.rs` `finish_out` (:297) fills it with
+   `std::mem::take(&mut self.story_out)`; the `StubEngine` literal (`overlay-native/src/engine.rs:66`) gets
+   `story_out: vec![]`. Phase 6 writes each value to stdout.
+   Check: `cargo test --manifest-path rust/Cargo.toml -p overlay-native --no-run && cargo test --manifest-path rust/Cargo.toml -p cat-engine --test contract_test`
+   (both compile with the new field; `grep -n story_out rust/cat-engine/src/contract.rs rust/overlay-native/src/engine.rs`
+   shows both edits).
+
+`accept-phase1.sh` runs: the workspace build (which includes `overlay-native`), `many_cats`, `contract_test`, `behaviour_trace` (Sandbox unchanged),
 `protocol_test` and `config::tests`, and exits non-zero on the first failure.
 
 ## Rollback

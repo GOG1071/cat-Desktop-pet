@@ -16,15 +16,20 @@ everywhere else.
 
 ## Steps and checks
 
-1. Host drain: `host/draw.rs` writes every `World.story_out` value as one stdout line after the yarn message
+1. Host drain: `host/draw.rs` writes every value of `StepOut.story_out` (phase 1 step 8) as one stdout line after the yarn message
    (draw.rs:97 pattern).
    Check: `bash rust/overlay-native/tests/fixtures/pickup-click.sh` (end to end: the drained `pickup` line reaches
    main's stdout reader; see step 4).
 2. Capability and mode: main stores `caps` from every `ready` line (main.rs:804), replacing the previous value (a
    restart that falls back to the WebKit helper sends `ready` without caps, so Story turns off). Before the first
-   `ready` Story is pending: no step, no save. In the `ready` handler, after the caps check, main pushes the Story
-   config (if `gameMode == "story"` and caps contain `story`) instead of the Sandbox one, else the Sandbox config and
-   `story.reason` (C5).
+   `ready` Story is pending: no step, no save. One `push_overlay_config(...)` in `story_wire.rs` builds the config
+   (Story fields when `gameMode == "story"` and caps contain `story`, else the Sandbox `Settings` payload plus
+   `story.reason`, C5) and calls the overlay. EVERY config push goes through it: `overlay.eval_config` has three
+   callers, `apply_patch` (main.rs:594, any panel or tray change), the `ready` handler (:825) and the monitor move
+   (:974), and all serialize `Settings` (`overlay.rs:21-28`), so any of them left direct would
+   overwrite Story cats with Sandbox cats. After this step `grep -n "eval_config" rust/src/main.rs` finds none.
+   Check: `cargo test --manifest-path rust/Cargo.toml -p cat_cursor_pet story_wire::tests::gate_needs_caps` (plus
+   the `panel_ops` check of step 5 for the override).
    Check: `cargo test --manifest-path rust/Cargo.toml -p cat_cursor_pet story_wire::tests::gate_needs_caps`
 3. Tick and persistence (`story_wire.rs`, glue only, no rules): a 1 s tick on the existing event loop timer calls
    `Story::step(1.0)` and acts on each `StoryOut` (push config built with `story::proto`, `a storyItem`,
@@ -43,13 +48,20 @@ everywhere else.
    disabled: spawn one pickup with no catcher, virtual click on it, expect exactly one `"by":"user"` line; a click
    beside it yields none).
 5. Panel: `push_panel_state` adds `catWarnAbove` and the `story` object of phase 5; the PanelIpc handler (main.rs:907)
-   routes `{t:'story', op}` (`onboard`, `buy`, `wake`, `reset`) to the model and pushes state back; a refused op sets
+   routes `{t:'story', op}` (`onboard`, `buy`, `wake`, `mode`, `reset`) to the model (`mode` calls `set_user_mode`, phase 2) and pushes state back; a refused op sets
    `notice`. `reset` asks nothing more (the panel did the two-step confirm), calls `save::reset`, clears pickups and
    shows onboarding.
-   Check: `cargo test --manifest-path rust/Cargo.toml -p cat_cursor_pet story_wire::tests::panel_ops`
+   Check: `cargo test --manifest-path rust/Cargo.toml -p cat_cursor_pet story_wire::tests::panel_ops` (each op
+   changes the state it names; `mode {cat:1, mode:'sleep'}` shows in the next pushed `extraCats[0].mode`; in Story an
+   `updateConfig` for `size` or `fps` still pushes a config whose `extraCats` are the Story cats and whose `story` is
+   true, not the settings cats; in Sandbox the same patch pushes the settings cats.)
 6. Tray menu (main.rs:101-109): in Story, "Change coat", "Add another cat" and "Remove extra cats" are disabled (the
    Story rules own the cat list); Sandbox unchanged.
+   The digit hotkeys that change cat state (`trigger_digit`, main.rs:599) are gated the same way: in Story `6` (next
+   coat, writes `settings.coat`) and `7` (next mode, writes `settings.mode`) do nothing (a toast says "Use the panel
+   in Story mode"), and `EXTRA_ADD` / `EXTRA_CLEAR` are ignored; digits 1-5, 8, 9 are unchanged.
    Check: `cargo test --manifest-path rust/Cargo.toml -p cat_cursor_pet story_wire::tests::tray_items_by_mode`
+   (also asserts `settings.coat` and `settings.mode` are unchanged after digits 6 and 7 in Story).
 7. CI and docs: `linux-tests.yml` adds `story_engine`, `story_render`, `many_cats` and `cargo test -p
    cat_cursor_pet story::`; `accept-host.sh` adds `pickup-click.sh` (local, headless Sway, like `yarn-click.sh`).
    `docs/story-mode.md` holds the rules for players and the balance table; README gets a short "Sandbox and Story"

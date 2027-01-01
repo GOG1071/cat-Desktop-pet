@@ -47,7 +47,8 @@ them and never changes a type definition (a contract change goes to the Owner).
    Check: `cargo test --manifest-path rust/Cargo.toml -p cat_cursor_pet story::tests::pity_reaches_certain_on_tenth`
    (9 forced failed attempts with a fixed seed, the 10th succeeds whatever the roll, the counter resets to 0).
 7. `coatmix.rs` `blend(a, b)`: per colour field of C4, parse `#RRGGBB` or `rgba(r,g,b,a)`, average each channel and
-   alpha, write `rgba(...)`; the result is a `CoatSpec` with an inline palette.
+   alpha, write `rgba(...)`; the result is a `CoatSpec` with an inline palette. A field only one parent has (8 coats
+   lack `shadeTop`, `shadeBot`, `innerEar`, `nose`, `blush`) is omitted from the blend and emitted as `null` (C4).
    Check: `cargo test --manifest-path rust/Cargo.toml -p cat_cursor_pet story::tests::blend_is_midpoint`
 8. Offline catch-up: `Story::resume(now)` applies the asleep rates for `min(now - saved_at, 8 h)`, never pickups or
    breeding; a clock that went backwards counts as 0.
@@ -64,6 +65,12 @@ them and never changes a type definition (a contract change goes to the Owner).
     Check: `cargo test --manifest-path rust/Cargo.toml -p cat_cursor_pet story::tests::fixture_roundtrip` (every `in`
     line of `rust/cat-engine/tests/fixtures/story-protocol.jsonl` is produced byte-equal by the encoder; every `out`
     line decodes).
+
+11. Per-cat mode: `Story::set_user_mode(cat, mode) -> Result<(), String>` stores `StoryCat.user_mode`; extras accept
+    `roam|sleep` only, cat 0 also `follow`; an unknown cat or mode is an `Err`. `proto` sends cat 0's `user_mode` as
+    the top-level `mode` and the extras' as `extraCats[].mode` (forced sleep overrides it, as in C2).
+    Check: `cargo test --manifest-path rust/Cargo.toml -p cat_cursor_pet story::tests::user_mode_setter` (cat 0 follow
+    appears as config `mode:"follow"`; extra 1 `follow` is refused; extra 1 `sleep` appears in `extraCats[0].mode`).
 
 `accept-story-model.sh` runs `cargo test -p cat_cursor_pet story::` once (all of the above) and exits with its code.
 
